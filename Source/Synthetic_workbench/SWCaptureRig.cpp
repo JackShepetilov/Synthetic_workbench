@@ -7,6 +7,7 @@
 #include "Engine/Scene.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "HAL/FileManager.h"
+#include "ImageCore.h"
 #include "ImageUtils.h"
 #include "Json.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -17,6 +18,8 @@
 
 namespace
 {
+	constexpr int32 RgbSupersampleFactor = 2;
+
 	struct FMaterialRestoreEntry
 	{
 		TObjectPtr<UMeshComponent> Component;
@@ -92,7 +95,7 @@ bool ASWCaptureRig::EnsureRenderTargets(FString& OutError)
 		return false;
 	}
 
-	auto ConfigureTarget = [this](TObjectPtr<UTextureRenderTarget2D>& Target, const TCHAR* Name, const FLinearColor& ClearColor)
+	auto ConfigureTarget = [this](TObjectPtr<UTextureRenderTarget2D>& Target, const TCHAR* Name, const FLinearColor& ClearColor, int32 Width, int32 Height)
 	{
 		if (!Target)
 		{
@@ -102,12 +105,12 @@ bool ASWCaptureRig::EnsureRenderTargets(FString& OutError)
 		Target->ClearColor = ClearColor;
 		Target->TargetGamma = 1.0f;
 		Target->bAutoGenerateMips = false;
-		Target->InitAutoFormat(ImageWidth, ImageHeight);
+		Target->InitAutoFormat(Width, Height);
 		Target->UpdateResourceImmediate(true);
 	};
 
-	ConfigureTarget(RgbTarget, TEXT("SW_RgbTarget"), FLinearColor::Black);
-	ConfigureTarget(MaskTarget, TEXT("SW_MaskTarget"), FLinearColor::Black);
+	ConfigureTarget(RgbTarget, TEXT("SW_RgbTarget"), FLinearColor::Black, ImageWidth * RgbSupersampleFactor, ImageHeight * RgbSupersampleFactor);
+	ConfigureTarget(MaskTarget, TEXT("SW_MaskTarget"), FLinearColor::Black, ImageWidth, ImageHeight);
 	RgbCapture->TextureTarget = RgbTarget;
 	MaskCapture->TextureTarget = MaskTarget;
 	RgbCapture->FOVAngle = HorizontalFovDegrees;
@@ -123,7 +126,15 @@ bool ASWCaptureRig::SaveRenderTarget(UTextureRenderTarget2D* Target, const FStri
 		OutError = FString::Printf(TEXT("Readback failed for %s"), *Filename);
 		return false;
 	}
-	if (!FImageUtils::SaveImageByExtension(*Filename, Image, 0))
+	FImage OutputImage;
+	const FImage* ImageToSave = &Image;
+	if (Image.SizeX != ImageWidth || Image.SizeY != ImageHeight)
+	{
+		OutputImage.Init(ImageWidth, ImageHeight, Image.Format, Image.GammaSpace);
+		FImageCore::ResizeImage(Image, OutputImage, FImageCore::EResizeImageFilter::CubicMitchell);
+		ImageToSave = &OutputImage;
+	}
+	if (!FImageUtils::SaveImageByExtension(*Filename, *ImageToSave, 0))
 	{
 		OutError = FString::Printf(TEXT("PNG save failed for %s"), *Filename);
 		return false;
@@ -315,8 +326,11 @@ bool ASWCaptureRig::WriteMetadata(int32 Seed, const FString& Filename, FString& 
 
 	TSharedRef<FJsonObject> Rendering = MakeShared<FJsonObject>();
 	Rendering->SetStringField(TEXT("capture_source"), TEXT("FinalColorLDR"));
-	Rendering->SetStringField(TEXT("antialiasing"), TEXT("none_native"));
-	Rendering->SetBoolField(TEXT("native_target_resolution"), true);
+	Rendering->SetStringField(TEXT("antialiasing"), TEXT("2x_SSAA_CubicMitchell"));
+	Rendering->SetBoolField(TEXT("native_target_resolution"), false);
+	Rendering->SetNumberField(TEXT("internal_render_width"), ImageWidth * RgbSupersampleFactor);
+	Rendering->SetNumberField(TEXT("internal_render_height"), ImageHeight * RgbSupersampleFactor);
+	Rendering->SetNumberField(TEXT("supersample_factor"), RgbSupersampleFactor);
 	Rendering->SetBoolField(TEXT("temporal_accumulation"), false);
 	Rendering->SetStringField(TEXT("exposure_mode"), TEXT("manual"));
 	Rendering->SetNumberField(TEXT("exposure_compensation_ev"), 0.0);

@@ -99,3 +99,27 @@ At `72×123` object pixels, small printed letters cannot be reconstructed regard
 ### Exercise
 
 Capture the same frozen scene at three camera distances and plot text-ROI sharpness against bbox height. Keep all render settings unchanged so projected pixel support is the only independent variable.
+
+## 2026-07-21 — Anti-aliasing correction completed
+
+### Three files/functions to understand
+
+1. `EnsureRenderTargets` allocates RGB at twice the requested width and height while keeping the mask at native resolution.
+2. `SaveRenderTarget` performs the only RGB resize, using ImageCore's gamma-correct Cubic Mitchell filter before PNG export.
+3. `WriteMetadata` records internal render dimensions, supersample factor, filter policy, and the absence of temporal accumulation.
+
+### Central invariant
+
+Anti-aliasing may change RGB appearance but must never filter the integer-ID mask or make output depend on previous frames.
+
+### Configuration entry point
+
+`RgbSupersampleFactor` in `SWCaptureRig.cpp` controls internal spatial sampling. Public `ImageWidth` and `ImageHeight` remain the dataset output contract.
+
+### Failure mode: temporal history becomes hidden state
+
+TAA produced a visually good image, but identical capture calls generated different RGB bytes because the renderer retained temporal state and jitter. A deterministic seed cannot reproduce state that is not included in the sample contract. Spatial supersampling makes every output a pure function of the current frozen scene.
+
+### Exercise
+
+Compare supersample factors 1 and 2 on ten fixed scenes. Report edge quality and generation time, then justify whether 2× remains worthwhile for bulk generation.

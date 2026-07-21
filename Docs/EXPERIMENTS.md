@@ -137,3 +137,21 @@ Geometric correctness and photometric usefulness require separate validation. Ex
 - Validator passed with bbox `[264,146,115,190]`, 18,383 visible pixels, zero white/black clipping, interior Laplacian variance `1898.029`, and mask-boundary contrast `42.277`.
 - An immediate repeat with seed 12345 matched SHA-256 for RGB, mask, and metadata; both Python validation regression tests passed.
 - Final RGB and overlay are stored locally under `Saved/SyntheticWorkbench/BlurFix/final_noaa_nofocus/`.
+
+## E-005 — Anti-aliasing correction
+
+**Date:** 2026-07-21  
+**Status:** Completed
+
+### Problem and rejected candidate
+
+The no-AA reference preserved texture detail but produced visibly poor geometric edges and a noisy soft shadow. UE's standard TAA smoothed the image and passed validation, but consecutive captures of the same frozen scene produced different RGB SHA-256 hashes because temporal jitter/history remained render state. It was rejected for the deterministic generator baseline.
+
+### Accepted result
+
+- RGB renders internally at 1280×960 with temporal and engine post-process AA disabled.
+- Unreal ImageCore downsamples in gamma-correct space with the Cubic Mitchell filter to the required 640×480 PNG.
+- The exact instance mask remains a separate unfiltered 640×480 data product.
+- Two consecutive seed-12345 bundles matched SHA-256 for RGB, mask, and metadata.
+- Both clean bundles passed validation with bbox `[264,146,115,190]`, zero white/black clipping, Laplacian variance `2626.969`, and boundary contrast `36.541`.
+- Measured generation time was 244.98 ms for the first capture and 65.11 ms for the warm repeat.

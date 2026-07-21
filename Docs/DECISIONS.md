@@ -50,7 +50,7 @@ Render one unlit, non-antialiased white silhouette per registered object, thresh
 
 ## D-009 — Fixed native-resolution RGB baseline
 
-**Status:** Accepted — 2026-07-21
+**Status:** Superseded by D-011 — 2026-07-21
 
 The narrow-rendering baseline uses manual exposure, native target resolution, no anti-aliasing, and no temporal accumulation, motion blur, depth of field, bloom, or lens flare. The initial FXAA choice was rejected after A/B inspection: it reduced measured object sharpness from 4355 to 2419 at the same pose. Do not inherit Editor scalability or auto exposure. Anti-aliasing and optical degradation belong in explicit domain-randomization variants, not in the sharp reference renderer.
 
@@ -59,3 +59,9 @@ The narrow-rendering baseline uses manual exposure, native target resolution, no
 **Status:** Accepted — 2026-07-21
 
 Before recording RGB, synchronously complete registered material shader maps, request full texture mip residency, wait for streaming, and execute two unrecorded render passes. Abort on streaming timeout. A cold level load otherwise produced first a missing object and then a grey fallback material while the exact mask remained valid. The one-time cold cost is preferable to silently corrupting training images.
+
+## D-011 — Deterministic 2× spatial supersampling for RGB
+
+**Status:** Accepted — 2026-07-21
+
+Render RGB at 1280×960 with engine AA disabled, then gamma-correct downsample with Unreal ImageCore's Cubic Mitchell filter to the required 640×480 output. Keep the instance mask at native 640×480 with no filtering. This removes the jagged/noisy no-AA shadow without introducing TAA history or ghosting. A TAA spike was visually acceptable but rejected because two identical capture calls produced different RGB hashes even after a camera-cut history reset.
