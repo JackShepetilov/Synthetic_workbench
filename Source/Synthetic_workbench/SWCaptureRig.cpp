@@ -1,13 +1,16 @@
 #include "SWCaptureRig.h"
 
 #include "Components/MeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/SceneComponent.h"
 #include "ContentStreaming.h"
+#include "Engine/PointLight.h"
 #include "Engine/Scene.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
+#include "HAL/PlatformTime.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
 #include "Json.h"
@@ -15,6 +18,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
 #include "RenderingThread.h"
 
 #if WITH_EDITOR
@@ -77,6 +81,18 @@ ASWCaptureRig::ASWCaptureRig()
 	RgbCapture->PostProcessSettings.DepthOfFieldEnabled = false;
 	RgbCapture->PostProcessSettings.bOverride_BloomIntensity = true;
 	RgbCapture->PostProcessSettings.BloomIntensity = 0.0f;
+	// Dataset capture must not inherit project-wide stochastic lighting. MegaLights
+	// samples lights stochastically, while Lumen GI/reflections keep temporal scene
+	// state. Conventional deferred direct lighting plus the level skylight is a
+	// clearer, repeatable narrow-render baseline for this milestone.
+	RgbCapture->PostProcessSettings.bOverride_bMegaLights = true;
+	RgbCapture->PostProcessSettings.bMegaLights = false;
+	RgbCapture->PostProcessSettings.bOverride_DynamicGlobalIlluminationMethod = true;
+	RgbCapture->PostProcessSettings.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::None;
+	RgbCapture->PostProcessSettings.bOverride_ReflectionMethod = true;
+	RgbCapture->PostProcessSettings.ReflectionMethod = EReflectionMethod::None;
+	RgbCapture->PostProcessSettings.bOverride_AmbientOcclusionIntensity = true;
+	RgbCapture->PostProcessSettings.AmbientOcclusionIntensity = 0.0f;
 
 	MaskCapture = CreateDefaultSubobject<USceneCaptureComponent2D>(TEXT("MaskCapture"));
 	MaskCapture->SetupAttachment(Root);
@@ -155,12 +171,15 @@ FLinearColor ASWCaptureRig::InstanceIdToColor(int32 InstanceId)
 	return FLinearColor((Id & 0xFF) / 255.0f, ((Id >> 8) & 0xFF) / 255.0f, ((Id >> 16) & 0xFF) / 255.0f, 1.0f);
 }
 
-FString ASWCaptureRig::ResolveOperatorOutputDirectory(bool bForNewCapture) const
+FString ASWCaptureRig::ResolveConfiguredOutputDirectory(
+	const FString& ConfiguredDirectory,
+	const FString& DefaultDirectory,
+	bool bCreateNewDirectory) const
 {
-	FString Resolved = OperatorOutputDirectory.TrimStartAndEnd();
+	FString Resolved = ConfiguredDirectory.TrimStartAndEnd();
 	if (Resolved.IsEmpty())
 	{
-		Resolved = TEXT("Saved/SyntheticWorkbench/Manual/shot_001");
+		Resolved = DefaultDirectory;
 	}
 	if (FPaths::IsRelative(Resolved))
 	{
@@ -169,7 +188,7 @@ FString ASWCaptureRig::ResolveOperatorOutputDirectory(bool bForNewCapture) const
 	Resolved = FPaths::ConvertRelativePathToFull(Resolved);
 	FPaths::NormalizeDirectoryName(Resolved);
 
-	if (!bForNewCapture || !bCreateNewShotDirectory || !IFileManager::Get().DirectoryExists(*Resolved))
+	if (!bCreateNewDirectory || !IFileManager::Get().DirectoryExists(*Resolved))
 	{
 		return Resolved;
 	}
@@ -203,6 +222,22 @@ FString ASWCaptureRig::ResolveOperatorOutputDirectory(bool bForNewCapture) const
 	}
 
 	return Resolved;
+}
+
+FString ASWCaptureRig::ResolveOperatorOutputDirectory(bool bForNewCapture) const
+{
+	return ResolveConfiguredOutputDirectory(
+		OperatorOutputDirectory,
+		TEXT("Saved/SyntheticWorkbench/Manual/shot_001"),
+		bForNewCapture && bCreateNewShotDirectory);
+}
+
+FString ASWCaptureRig::ResolveBatchOutputDirectory(bool bForNewCapture) const
+{
+	return ResolveConfiguredOutputDirectory(
+		BatchOutputDirectory,
+		TEXT("Saved/SyntheticWorkbench/Smoke/run_0001"),
+		bForNewCapture && bCreateNewRunDirectory);
 }
 
 bool ASWCaptureRig::SyncCaptureRigToEditorViewport(bool bUpdateStatus)
@@ -260,6 +295,12 @@ void ASWCaptureRig::SetOperatorStatus(const FString& Status)
 	UE_LOG(LogTemp, Display, TEXT("SyntheticWorkbench OPERATOR: %s"), *Status);
 }
 
+void ASWCaptureRig::SetBatchStatus(const FString& Status)
+{
+	LastBatchStatus = Status;
+	UE_LOG(LogTemp, Display, TEXT("SyntheticWorkbench BATCH: %s"), *Status);
+}
+
 bool ASWCaptureRig::RunExternalValidator(const FString& OutputDirectory, FString& OutSummary) const
 {
 	const FString ValidatorPath = FPaths::ConvertRelativePathToFull(
@@ -298,6 +339,47 @@ bool ASWCaptureRig::RunExternalValidator(const FString& OutputDirectory, FString
 	}
 
 	OutSummary = FString::Printf(TEXT("VALIDATED: %s"), *OutputDirectory);
+	return true;
+}
+
+bool ASWCaptureRig::RunExternalBatchValidator(const FString& OutputDirectory, FString& OutSummary) const
+{
+	const FString ValidatorPath = FPaths::ConvertRelativePathToFull(
+		FPaths::Combine(FPaths::ProjectDir(), TEXT("Tools/Python/validate_run.py")));
+	if (!FPaths::FileExists(ValidatorPath))
+	{
+		OutSummary = FString::Printf(TEXT("Batch validator script not found: %s"), *ValidatorPath);
+		return false;
+	}
+
+	const FString Arguments = FString::Printf(TEXT("-3 \"%s\" \"%s\""), *ValidatorPath, *OutputDirectory);
+	int32 ReturnCode = INDEX_NONE;
+	FString StandardOutput;
+	FString StandardError;
+	const bool bStarted = FPlatformProcess::ExecProcess(
+		TEXT("py"),
+		*Arguments,
+		&ReturnCode,
+		&StandardOutput,
+		&StandardError,
+		*FPaths::ProjectDir());
+
+	if (!bStarted)
+	{
+		OutSummary = TEXT("Could not start the Windows Python launcher 'py'.");
+		return false;
+	}
+	if (ReturnCode != 0)
+	{
+		OutSummary = FString::Printf(
+			TEXT("Batch validation failed (exit %d): %s%s"),
+			ReturnCode,
+			*StandardOutput,
+			*StandardError);
+		return false;
+	}
+
+	OutSummary = FString::Printf(TEXT("BATCH VALIDATED: %s"), *OutputDirectory);
 	return true;
 }
 
@@ -401,7 +483,333 @@ void ASWCaptureRig::OpenLastOutputFolderFromEditor()
 	SetOperatorStatus(FString::Printf(TEXT("OPENED: %s"), *OutputDirectory));
 }
 
+int32 ASWCaptureRig::DeriveFrameSeed(int32 BaseSeed, int32 FrameIndex)
+{
+	uint32 Value = static_cast<uint32>(BaseSeed) ^ (0x9E3779B9u * static_cast<uint32>(FrameIndex + 1));
+	Value ^= Value >> 16;
+	Value *= 0x7FEB352Du;
+	Value ^= Value >> 15;
+	Value *= 0x846CA68Bu;
+	Value ^= Value >> 16;
+	return static_cast<int32>(Value & 0x7FFFFFFFu);
+}
+
+bool ASWCaptureRig::ValidateBatchConfiguration(int32 FrameCount, FString& OutError) const
+{
+	if (FrameCount < 1 || FrameCount > 1000)
+	{
+		OutError = TEXT("Batch frame count must lie in [1, 1000]");
+		return false;
+	}
+	if (CaptureObjects.Num() != 1 || !IsValid(CaptureObjects[0].Actor))
+	{
+		OutError = TEXT("The M2 smoke test requires exactly one valid capture object");
+		return false;
+	}
+	if (!IsValid(BatchLightActor) || !BatchLightActor->PointLightComponent)
+	{
+		OutError = TEXT("BatchLightActor must reference the tabletop point light");
+		return false;
+	}
+
+	auto RequireOrderedRange = [&OutError](const TCHAR* Name, float Minimum, float Maximum)
+	{
+		if (!FMath::IsFinite(Minimum) || !FMath::IsFinite(Maximum) || Minimum > Maximum)
+		{
+			OutError = FString::Printf(TEXT("Invalid randomization range %s: min=%g max=%g"), Name, Minimum, Maximum);
+			return false;
+		}
+		return true;
+	};
+
+	const FSWRandomizationConfig& Config = BatchRandomization;
+	if (!RequireOrderedRange(TEXT("object_x_cm"), Config.ObjectXMinCm, Config.ObjectXMaxCm)
+		|| !RequireOrderedRange(TEXT("object_y_cm"), Config.ObjectYMinCm, Config.ObjectYMaxCm)
+		|| !RequireOrderedRange(TEXT("object_yaw_degrees"), Config.ObjectYawMinDegrees, Config.ObjectYawMaxDegrees)
+		|| !RequireOrderedRange(TEXT("camera_azimuth_degrees"), Config.CameraAzimuthMinDegrees, Config.CameraAzimuthMaxDegrees)
+		|| !RequireOrderedRange(TEXT("camera_distance_cm"), Config.CameraDistanceMinCm, Config.CameraDistanceMaxCm)
+		|| !RequireOrderedRange(TEXT("camera_height_cm"), Config.CameraHeightMinCm, Config.CameraHeightMaxCm)
+		|| !RequireOrderedRange(TEXT("camera_target_height_cm"), Config.CameraTargetHeightMinCm, Config.CameraTargetHeightMaxCm)
+		|| !RequireOrderedRange(TEXT("camera_fov_degrees"), Config.CameraFovMinDegrees, Config.CameraFovMaxDegrees)
+		|| !RequireOrderedRange(TEXT("light_intensity"), Config.LightIntensityMin, Config.LightIntensityMax))
+	{
+		return false;
+	}
+	if (Config.CameraDistanceMinCm <= 0.0f)
+	{
+		OutError = TEXT("Camera distance must be positive");
+		return false;
+	}
+	if (Config.CameraFovMinDegrees < 5.0f || Config.CameraFovMaxDegrees > 170.0f)
+	{
+		OutError = TEXT("Camera FOV range must lie in [5, 170] degrees");
+		return false;
+	}
+	if (Config.LightIntensityMin < 0.0f || Config.MinimumVisiblePixels < 1)
+	{
+		OutError = TEXT("Light intensity and minimum visible pixels must be non-negative/positive");
+		return false;
+	}
+	return true;
+}
+
+FSWFrameRandomizationSample ASWCaptureRig::SampleFrame(
+	int32 BaseSeed,
+	int32 FrameIndex,
+	float ObjectZ,
+	const FRotator& BaseObjectRotation) const
+{
+	FSWFrameRandomizationSample Sample;
+	Sample.FrameIndex = FrameIndex;
+	Sample.FrameSeed = DeriveFrameSeed(BaseSeed, FrameIndex);
+	FRandomStream Stream(Sample.FrameSeed);
+	const FSWRandomizationConfig& Config = BatchRandomization;
+
+	Sample.ObjectLocation = FVector(
+		Stream.FRandRange(Config.ObjectXMinCm, Config.ObjectXMaxCm),
+		Stream.FRandRange(Config.ObjectYMinCm, Config.ObjectYMaxCm),
+		ObjectZ);
+	Sample.ObjectRotation = FRotator(
+		BaseObjectRotation.Pitch,
+		Stream.FRandRange(Config.ObjectYawMinDegrees, Config.ObjectYawMaxDegrees),
+		BaseObjectRotation.Roll);
+	Sample.CameraAzimuthDegrees = Stream.FRandRange(Config.CameraAzimuthMinDegrees, Config.CameraAzimuthMaxDegrees);
+	Sample.CameraDistanceCm = Stream.FRandRange(Config.CameraDistanceMinCm, Config.CameraDistanceMaxCm);
+	Sample.CameraHeightCm = Stream.FRandRange(Config.CameraHeightMinCm, Config.CameraHeightMaxCm);
+	Sample.CameraTargetHeightCm = Stream.FRandRange(Config.CameraTargetHeightMinCm, Config.CameraTargetHeightMaxCm);
+	Sample.CameraFovDegrees = Stream.FRandRange(Config.CameraFovMinDegrees, Config.CameraFovMaxDegrees);
+	Sample.LightIntensity = Stream.FRandRange(Config.LightIntensityMin, Config.LightIntensityMax);
+
+	const float AzimuthRadians = FMath::DegreesToRadians(Sample.CameraAzimuthDegrees);
+	const FVector CameraTarget(Sample.ObjectLocation.X, Sample.ObjectLocation.Y, Sample.CameraTargetHeightCm);
+	Sample.CameraLocation = FVector(
+		CameraTarget.X + FMath::Cos(AzimuthRadians) * Sample.CameraDistanceCm,
+		CameraTarget.Y + FMath::Sin(AzimuthRadians) * Sample.CameraDistanceCm,
+		Sample.CameraHeightCm);
+	Sample.CameraRotation = (CameraTarget - Sample.CameraLocation).Rotation();
+	return Sample;
+}
+
+void ASWCaptureRig::ApplyFrameSample(const FSWFrameRandomizationSample& Sample)
+{
+	AActor* ObjectActor = CaptureObjects[0].Actor;
+	ObjectActor->SetActorLocationAndRotation(
+		Sample.ObjectLocation,
+		Sample.ObjectRotation,
+		false,
+		nullptr,
+		ETeleportType::TeleportPhysics);
+	SetActorLocationAndRotation(
+		Sample.CameraLocation,
+		Sample.CameraRotation,
+		false,
+		nullptr,
+		ETeleportType::TeleportPhysics);
+	HorizontalFovDegrees = Sample.CameraFovDegrees;
+	RgbCapture->FOVAngle = HorizontalFovDegrees;
+	MaskCapture->FOVAngle = HorizontalFovDegrees;
+	BatchLightActor->PointLightComponent->SetIntensity(Sample.LightIntensity);
+}
+
+bool ASWCaptureRig::WriteRunManifest(
+	int32 BaseSeed,
+	int32 FrameCount,
+	const TArray<FSWBatchFrameResult>& FrameResults,
+	const FString& OutputDirectory,
+	FString& OutError) const
+{
+	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+	Root->SetNumberField(TEXT("schema_version"), 1);
+	Root->SetStringField(TEXT("status"), TEXT("complete"));
+	Root->SetStringField(TEXT("run_key"), FPaths::GetCleanFilename(OutputDirectory));
+	Root->SetNumberField(TEXT("base_seed"), BaseSeed);
+	Root->SetNumberField(TEXT("frame_count"), FrameCount);
+	Root->SetNumberField(TEXT("width"), ImageWidth);
+	Root->SetNumberField(TEXT("height"), ImageHeight);
+	Root->SetBoolField(TEXT("generation_time_is_operational_metadata"), true);
+
+	const FSWRandomizationConfig& Config = BatchRandomization;
+	TSharedRef<FJsonObject> ConfigJson = MakeShared<FJsonObject>();
+	ConfigJson->SetNumberField(TEXT("object_x_min_cm"), Config.ObjectXMinCm);
+	ConfigJson->SetNumberField(TEXT("object_x_max_cm"), Config.ObjectXMaxCm);
+	ConfigJson->SetNumberField(TEXT("object_y_min_cm"), Config.ObjectYMinCm);
+	ConfigJson->SetNumberField(TEXT("object_y_max_cm"), Config.ObjectYMaxCm);
+	ConfigJson->SetNumberField(TEXT("object_yaw_min_degrees"), Config.ObjectYawMinDegrees);
+	ConfigJson->SetNumberField(TEXT("object_yaw_max_degrees"), Config.ObjectYawMaxDegrees);
+	ConfigJson->SetNumberField(TEXT("camera_azimuth_min_degrees"), Config.CameraAzimuthMinDegrees);
+	ConfigJson->SetNumberField(TEXT("camera_azimuth_max_degrees"), Config.CameraAzimuthMaxDegrees);
+	ConfigJson->SetNumberField(TEXT("camera_distance_min_cm"), Config.CameraDistanceMinCm);
+	ConfigJson->SetNumberField(TEXT("camera_distance_max_cm"), Config.CameraDistanceMaxCm);
+	ConfigJson->SetNumberField(TEXT("camera_height_min_cm"), Config.CameraHeightMinCm);
+	ConfigJson->SetNumberField(TEXT("camera_height_max_cm"), Config.CameraHeightMaxCm);
+	ConfigJson->SetNumberField(TEXT("camera_target_height_min_cm"), Config.CameraTargetHeightMinCm);
+	ConfigJson->SetNumberField(TEXT("camera_target_height_max_cm"), Config.CameraTargetHeightMaxCm);
+	ConfigJson->SetNumberField(TEXT("camera_fov_min_degrees"), Config.CameraFovMinDegrees);
+	ConfigJson->SetNumberField(TEXT("camera_fov_max_degrees"), Config.CameraFovMaxDegrees);
+	ConfigJson->SetNumberField(TEXT("light_intensity_min"), Config.LightIntensityMin);
+	ConfigJson->SetNumberField(TEXT("light_intensity_max"), Config.LightIntensityMax);
+	ConfigJson->SetNumberField(TEXT("minimum_visible_pixels"), Config.MinimumVisiblePixels);
+	Root->SetObjectField(TEXT("randomization_config"), ConfigJson);
+
+	TArray<TSharedPtr<FJsonValue>> Frames;
+	double TotalGenerationTimeMs = 0.0;
+	for (const FSWBatchFrameResult& Result : FrameResults)
+	{
+		TSharedRef<FJsonObject> Frame = MakeShared<FJsonObject>();
+		Frame->SetNumberField(TEXT("frame_index"), Result.FrameIndex);
+		Frame->SetStringField(TEXT("frame_key"), FString::Printf(TEXT("frame_%06d"), Result.FrameIndex));
+		Frame->SetNumberField(TEXT("frame_seed"), Result.FrameSeed);
+		Frame->SetNumberField(TEXT("generation_time_ms"), Result.GenerationTimeMs);
+		TotalGenerationTimeMs += Result.GenerationTimeMs;
+		Frames.Add(MakeShared<FJsonValueObject>(Frame));
+	}
+	Root->SetArrayField(TEXT("frames"), Frames);
+	Root->SetNumberField(TEXT("total_generation_time_ms"), TotalGenerationTimeMs);
+	Root->SetNumberField(TEXT("mean_generation_time_ms"), FrameResults.IsEmpty() ? 0.0 : TotalGenerationTimeMs / FrameResults.Num());
+
+	FString JsonText;
+	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&JsonText);
+	const FString ManifestFilename = FPaths::Combine(OutputDirectory, TEXT("run_manifest.json"));
+	if (!FJsonSerializer::Serialize(Root, Writer)
+		|| !FFileHelper::SaveStringToFile(JsonText, *ManifestFilename, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+	{
+		OutError = FString::Printf(TEXT("Run manifest save failed for %s"), *ManifestFilename);
+		return false;
+	}
+	return true;
+}
+
+bool ASWCaptureRig::CaptureBatch(int32 BaseSeed, int32 FrameCount, const FString& OutputDirectory, FString& OutError)
+{
+	OutError.Reset();
+	if (!ValidateBatchConfiguration(FrameCount, OutError))
+	{
+		return false;
+	}
+
+	const FString AbsoluteDirectory = FPaths::ConvertRelativePathToFull(OutputDirectory);
+	TArray<FString> ExistingFrameFiles;
+	IFileManager::Get().FindFiles(ExistingFrameFiles, *FPaths::Combine(AbsoluteDirectory, TEXT("frame_*")), true, false);
+	if (!ExistingFrameFiles.IsEmpty())
+	{
+		OutError = FString::Printf(TEXT("Batch output already contains frame files: %s"), *AbsoluteDirectory);
+		return false;
+	}
+	if (!IFileManager::Get().MakeDirectory(*AbsoluteDirectory, true))
+	{
+		OutError = FString::Printf(TEXT("Cannot create batch output directory: %s"), *AbsoluteDirectory);
+		return false;
+	}
+
+	AActor* ObjectActor = CaptureObjects[0].Actor;
+	const FTransform OriginalObjectTransform = ObjectActor->GetActorTransform();
+	const FTransform OriginalRigTransform = GetActorTransform();
+	const float OriginalFov = HorizontalFovDegrees;
+	const float OriginalLightIntensity = BatchLightActor->PointLightComponent->Intensity;
+	ON_SCOPE_EXIT
+	{
+		ObjectActor->SetActorTransform(OriginalObjectTransform, false, nullptr, ETeleportType::TeleportPhysics);
+		SetActorTransform(OriginalRigTransform, false, nullptr, ETeleportType::TeleportPhysics);
+		HorizontalFovDegrees = OriginalFov;
+		RgbCapture->FOVAngle = OriginalFov;
+		MaskCapture->FOVAngle = OriginalFov;
+		BatchLightActor->PointLightComponent->SetIntensity(OriginalLightIntensity);
+	};
+
+	TArray<FSWBatchFrameResult> FrameResults;
+	FrameResults.Reserve(FrameCount);
+	for (int32 FrameIndex = 0; FrameIndex < FrameCount; ++FrameIndex)
+	{
+		const FSWFrameRandomizationSample Sample = SampleFrame(
+			BaseSeed,
+			FrameIndex,
+			OriginalObjectTransform.GetLocation().Z,
+			OriginalObjectTransform.Rotator());
+		ApplyFrameSample(Sample);
+
+		const double StartSeconds = FPlatformTime::Seconds();
+		if (!CaptureFrameIndexed(Sample.FrameSeed, FrameIndex, BaseSeed, AbsoluteDirectory, &Sample, OutError))
+		{
+			OutError = FString::Printf(TEXT("Frame %d failed: %s"), FrameIndex, *OutError);
+			return false;
+		}
+		FSWBatchFrameResult& Result = FrameResults.AddDefaulted_GetRef();
+		Result.FrameIndex = FrameIndex;
+		Result.FrameSeed = Sample.FrameSeed;
+		Result.GenerationTimeMs = (FPlatformTime::Seconds() - StartSeconds) * 1000.0;
+	}
+
+	if (!WriteRunManifest(BaseSeed, FrameCount, FrameResults, AbsoluteDirectory, OutError))
+	{
+		return false;
+	}
+	return true;
+}
+
+void ASWCaptureRig::GenerateBatchOnlyFromEditor()
+{
+	const FString OutputDirectory = ResolveBatchOutputDirectory(true);
+	FString Error;
+	if (!CaptureBatch(BatchBaseSeed, BatchFrameCount, OutputDirectory, Error))
+	{
+		SetBatchStatus(FString::Printf(TEXT("BATCH FAILED: %s"), *Error));
+		return;
+	}
+	LastBatchOutputDirectory = OutputDirectory;
+	SetBatchStatus(FString::Printf(TEXT("BATCH GENERATED frames=%d base_seed=%d: %s"), BatchFrameCount, BatchBaseSeed, *OutputDirectory));
+}
+
+void ASWCaptureRig::ValidateLastBatchFromEditor()
+{
+	const FString OutputDirectory = LastBatchOutputDirectory.IsEmpty()
+		? ResolveBatchOutputDirectory(false)
+		: LastBatchOutputDirectory;
+	FString Summary;
+	if (!RunExternalBatchValidator(OutputDirectory, Summary))
+	{
+		SetBatchStatus(Summary);
+		return;
+	}
+	LastBatchOutputDirectory = OutputDirectory;
+	SetBatchStatus(Summary);
+}
+
+void ASWCaptureRig::GenerateAndValidateBatchFromEditor()
+{
+	GenerateBatchOnlyFromEditor();
+	if (!LastBatchStatus.StartsWith(TEXT("BATCH GENERATED")))
+	{
+		return;
+	}
+	ValidateLastBatchFromEditor();
+}
+
+void ASWCaptureRig::OpenLastBatchFolderFromEditor()
+{
+	const FString OutputDirectory = LastBatchOutputDirectory.IsEmpty()
+		? ResolveBatchOutputDirectory(false)
+		: LastBatchOutputDirectory;
+	if (!IFileManager::Get().DirectoryExists(*OutputDirectory))
+	{
+		SetBatchStatus(FString::Printf(TEXT("Batch output folder does not exist yet: %s"), *OutputDirectory));
+		return;
+	}
+	FPlatformProcess::ExploreFolder(*OutputDirectory);
+	SetBatchStatus(FString::Printf(TEXT("OPENED: %s"), *OutputDirectory));
+}
+
 bool ASWCaptureRig::CaptureFrame(int32 Seed, const FString& OutputDirectory, FString& OutError)
+{
+	return CaptureFrameIndexed(Seed, 0, Seed, OutputDirectory, nullptr, OutError);
+}
+
+bool ASWCaptureRig::CaptureFrameIndexed(
+	int32 Seed,
+	int32 FrameIndex,
+	int32 BaseSeed,
+	const FString& OutputDirectory,
+	const FSWFrameRandomizationSample* Sample,
+	FString& OutError)
 {
 	OutError.Reset();
 	if (!MaskBaseMaterial)
@@ -426,7 +834,7 @@ bool ASWCaptureRig::CaptureFrame(int32 Seed, const FString& OutputDirectory, FSt
 		return false;
 	}
 
-	const FString FrameStem = FString::Printf(TEXT("frame_%06d"), 0);
+	const FString FrameStem = FString::Printf(TEXT("frame_%06d"), FrameIndex);
 	const FString RgbFilename = FPaths::Combine(AbsoluteDirectory, FrameStem + TEXT("_rgb.png"));
 	const FString MaskFilename = FPaths::Combine(AbsoluteDirectory, FrameStem + TEXT("_mask.png"));
 	const FString MetadataFilename = FPaths::Combine(AbsoluteDirectory, FrameStem + TEXT(".json"));
@@ -452,6 +860,7 @@ bool ASWCaptureRig::CaptureFrame(int32 Seed, const FString& OutputDirectory, FSt
 	}
 
 	// Pass 1 creates render proxies and contributes streaming views.
+	RgbCapture->bCameraCutThisFrame = true;
 	RgbCapture->CaptureScene();
 	FlushRenderingCommands();
 	const int32 ResourcesStillInFlight = IStreamingManager::Get().StreamAllResources(5.0f);
@@ -461,8 +870,10 @@ bool ASWCaptureRig::CaptureFrame(int32 Seed, const FString& OutputDirectory, FSt
 		return false;
 	}
 	// Pass 2 uploads the now-resident resources. Only pass 3 is recorded.
+	RgbCapture->bCameraCutThisFrame = true;
 	RgbCapture->CaptureScene();
 	FlushRenderingCommands();
+	RgbCapture->bCameraCutThisFrame = true;
 	RgbCapture->CaptureScene();
 	if (!SaveRenderTarget(RgbTarget, RgbFilename, OutError))
 	{
@@ -544,37 +955,48 @@ bool ASWCaptureRig::CaptureFrame(int32 Seed, const FString& OutputDirectory, FSt
 		return false;
 	}
 
-	if (!WriteMetadata(Seed, MetadataFilename, OutError))
+	if (!WriteMetadata(Seed, FrameIndex, BaseSeed, Sample, MetadataFilename, OutError))
 	{
 		return false;
 	}
 
-	UE_LOG(LogTemp, Display, TEXT("SyntheticWorkbench CAPTURED seed=%d rgb=%s mask=%s metadata=%s"), Seed, *RgbFilename, *MaskFilename, *MetadataFilename);
+	UE_LOG(LogTemp, Display, TEXT("SyntheticWorkbench CAPTURED frame=%d seed=%d rgb=%s mask=%s metadata=%s"), FrameIndex, Seed, *RgbFilename, *MaskFilename, *MetadataFilename);
 	return true;
 }
 
-bool ASWCaptureRig::WriteMetadata(int32 Seed, const FString& Filename, FString& OutError) const
+bool ASWCaptureRig::WriteMetadata(
+	int32 Seed,
+	int32 FrameIndex,
+	int32 BaseSeed,
+	const FSWFrameRandomizationSample* Sample,
+	const FString& Filename,
+	FString& OutError) const
 {
-	const double FovRadians = FMath::DegreesToRadians(static_cast<double>(HorizontalFovDegrees));
+	const float RecordedFovDegrees = Sample ? Sample->CameraFovDegrees : HorizontalFovDegrees;
+	const FVector RecordedCameraLocation = Sample ? Sample->CameraLocation : GetActorLocation();
+	const FRotator RecordedCameraRotation = Sample ? Sample->CameraRotation : GetActorRotation();
+	const double FovRadians = FMath::DegreesToRadians(static_cast<double>(RecordedFovDegrees));
 	const double Fx = static_cast<double>(ImageWidth) / (2.0 * FMath::Tan(FovRadians * 0.5));
 	const double Fy = Fx;
 
 	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
-	Root->SetNumberField(TEXT("schema_version"), 1);
-	Root->SetStringField(TEXT("frame_key"), TEXT("frame_000000"));
+	Root->SetNumberField(TEXT("schema_version"), 2);
+	Root->SetStringField(TEXT("frame_key"), FString::Printf(TEXT("frame_%06d"), FrameIndex));
+	Root->SetNumberField(TEXT("frame_index"), FrameIndex);
+	Root->SetNumberField(TEXT("base_seed"), BaseSeed);
 	Root->SetNumberField(TEXT("seed"), Seed);
 	Root->SetNumberField(TEXT("width"), ImageWidth);
 	Root->SetNumberField(TEXT("height"), ImageHeight);
 	Root->SetStringField(TEXT("coordinate_system"), TEXT("Unreal left-handed: X forward, Y right, Z up; centimetres"));
 
 	TSharedRef<FJsonObject> Camera = MakeShared<FJsonObject>();
-	Camera->SetNumberField(TEXT("horizontal_fov_degrees"), HorizontalFovDegrees);
+	Camera->SetNumberField(TEXT("horizontal_fov_degrees"), RecordedFovDegrees);
 	Camera->SetNumberField(TEXT("fx"), Fx);
 	Camera->SetNumberField(TEXT("fy"), Fy);
 	Camera->SetNumberField(TEXT("cx"), (ImageWidth - 1) * 0.5);
 	Camera->SetNumberField(TEXT("cy"), (ImageHeight - 1) * 0.5);
-	Camera->SetArrayField(TEXT("location_cm"), VectorToJson(GetActorLocation()));
-	Camera->SetArrayField(TEXT("rotation_pitch_yaw_roll_degrees"), RotatorToJson(GetActorRotation()));
+	Camera->SetArrayField(TEXT("location_cm"), VectorToJson(RecordedCameraLocation));
+	Camera->SetArrayField(TEXT("rotation_pitch_yaw_roll_degrees"), RotatorToJson(RecordedCameraRotation));
 	Root->SetObjectField(TEXT("camera"), Camera);
 
 	TSharedRef<FJsonObject> Rendering = MakeShared<FJsonObject>();
@@ -590,25 +1012,57 @@ bool ASWCaptureRig::WriteMetadata(int32 Seed, const FString& Filename, FString& 
 	Rendering->SetBoolField(TEXT("motion_blur"), false);
 	Rendering->SetBoolField(TEXT("depth_of_field"), false);
 	Rendering->SetBoolField(TEXT("bloom"), false);
+	Rendering->SetBoolField(TEXT("megalights"), false);
+	Rendering->SetStringField(TEXT("dynamic_global_illumination"), TEXT("none"));
+	Rendering->SetStringField(TEXT("reflection_method"), TEXT("none"));
+	Rendering->SetNumberField(TEXT("ambient_occlusion_intensity"), 0.0);
 	Rendering->SetNumberField(TEXT("unrecorded_warmup_passes"), 2);
 	Rendering->SetNumberField(TEXT("streaming_timeout_seconds"), 5.0);
 	Root->SetObjectField(TEXT("rendering"), Rendering);
 
 	TArray<TSharedPtr<FJsonValue>> Objects;
-	for (const FSWCaptureObject& Entry : CaptureObjects)
+	for (int32 ObjectIndex = 0; ObjectIndex < CaptureObjects.Num(); ++ObjectIndex)
 	{
+		const FSWCaptureObject& Entry = CaptureObjects[ObjectIndex];
+		const bool bUseBatchSample = Sample && CaptureObjects.Num() == 1 && ObjectIndex == 0;
 		TSharedRef<FJsonObject> Object = MakeShared<FJsonObject>();
 		Object->SetNumberField(TEXT("class_id"), Entry.ClassId);
 		Object->SetNumberField(TEXT("instance_id"), Entry.InstanceId);
 		Object->SetStringField(TEXT("class_name"), Entry.ClassName);
 		Object->SetStringField(TEXT("actor_name"), Entry.Actor->GetName());
-		Object->SetArrayField(TEXT("location_cm"), VectorToJson(Entry.Actor->GetActorLocation()));
-		Object->SetArrayField(TEXT("rotation_pitch_yaw_roll_degrees"), RotatorToJson(Entry.Actor->GetActorRotation()));
+		Object->SetArrayField(TEXT("location_cm"), VectorToJson(bUseBatchSample ? Sample->ObjectLocation : Entry.Actor->GetActorLocation()));
+		Object->SetArrayField(TEXT("rotation_pitch_yaw_roll_degrees"), RotatorToJson(bUseBatchSample ? Sample->ObjectRotation : Entry.Actor->GetActorRotation()));
 		Object->SetArrayField(TEXT("scale"), VectorToJson(Entry.Actor->GetActorScale3D()));
 		Objects.Add(MakeShared<FJsonValueObject>(Object));
 	}
 	Root->SetArrayField(TEXT("objects"), Objects);
-	Root->SetObjectField(TEXT("randomization"), MakeShared<FJsonObject>());
+	TSharedRef<FJsonObject> Randomization = MakeShared<FJsonObject>();
+	Randomization->SetBoolField(TEXT("enabled"), Sample != nullptr);
+	if (Sample)
+	{
+		Randomization->SetNumberField(TEXT("base_seed"), BaseSeed);
+		Randomization->SetNumberField(TEXT("frame_index"), Sample->FrameIndex);
+		Randomization->SetNumberField(TEXT("frame_seed"), Sample->FrameSeed);
+
+		TSharedRef<FJsonObject> ObjectSample = MakeShared<FJsonObject>();
+		ObjectSample->SetNumberField(TEXT("x_cm"), Sample->ObjectLocation.X);
+		ObjectSample->SetNumberField(TEXT("y_cm"), Sample->ObjectLocation.Y);
+		ObjectSample->SetNumberField(TEXT("yaw_degrees"), Sample->ObjectRotation.Yaw);
+		Randomization->SetObjectField(TEXT("object"), ObjectSample);
+
+		TSharedRef<FJsonObject> CameraSample = MakeShared<FJsonObject>();
+		CameraSample->SetNumberField(TEXT("azimuth_degrees"), Sample->CameraAzimuthDegrees);
+		CameraSample->SetNumberField(TEXT("distance_cm"), Sample->CameraDistanceCm);
+		CameraSample->SetNumberField(TEXT("height_cm"), Sample->CameraHeightCm);
+		CameraSample->SetNumberField(TEXT("target_height_cm"), Sample->CameraTargetHeightCm);
+		CameraSample->SetNumberField(TEXT("horizontal_fov_degrees"), Sample->CameraFovDegrees);
+		Randomization->SetObjectField(TEXT("camera"), CameraSample);
+
+		TSharedRef<FJsonObject> LightSample = MakeShared<FJsonObject>();
+		LightSample->SetNumberField(TEXT("intensity"), Sample->LightIntensity);
+		Randomization->SetObjectField(TEXT("light"), LightSample);
+	}
+	Root->SetObjectField(TEXT("randomization"), Randomization);
 
 	FString JsonText;
 	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&JsonText);

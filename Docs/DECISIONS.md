@@ -83,3 +83,27 @@ Treat `Operator Output Directory` as the first candidate shot path. If it alread
 **Status:** Accepted — 2026-07-21
 
 For interactive capture, copy location and rotation from `UUnrealEditorSubsystem` and horizontal FOV from `ULevelEditorSubsystem` immediately before rendering. `PilotLevelActor` provides live composition through the rig, but final synchronization is still repeated at the capture boundary. Editor-only dependencies are conditional on `Target.bBuildEditor`; the core `CaptureFrame` API remains independent of editor UI and available to automation.
+
+## D-015 — Random-access frame seeds
+
+**Status:** Accepted — 2026-07-21
+
+Derive each `frame_seed` from `(base_seed, frame_index)` with a fixed integer-mixing function, then initialize a fresh `FRandomStream` for that frame. Do not consume one mutable RNG across the run. A frame can therefore be reproduced or regenerated independently, and adding work to an earlier frame cannot shift every later sample.
+
+## D-016 — Separate deterministic products from operational timing
+
+**Status:** Accepted — 2026-07-21
+
+Keep per-frame and aggregate generation times in `run_manifest.json`, not in frame metadata. RGB, mask, and per-frame JSON are deterministic source products; wall-clock time is useful evidence but cannot be byte-identical across runs. The comparison tool ignores run identity/timing and hashes only the deterministic contract.
+
+## D-017 — Kinematic bounded randomization before physics
+
+**Status:** Accepted — 2026-07-21
+
+The ten-frame gate samples one object's XY/yaw, an orbit camera pose/FOV, and fill-light intensity inside declared bounds. Physics scatter is deferred until this simpler transform path is proven. This isolates seed, synchronization, export, and validation failures from Chaos solver state.
+
+## D-018 — One shadow-casting key; shadowless randomized fill
+
+**Status:** Accepted — 2026-07-21
+
+Use the directional key light as the single readable shadow source. The randomized point fill is `Movable` and does not cast shadows. A stationary shadow-casting fill leaked cached shadow state between otherwise identical batches; disabling its secondary shadow made all RGB hashes repeatable and also removed an undesirable double-shadow studio setup. Capture-specific post processing disables MegaLights, dynamic GI, Lumen reflections, and AO so the narrow baseline does not inherit stochastic or temporal project rendering state.

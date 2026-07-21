@@ -2,7 +2,9 @@
 
 ## Current state — 2026-07-21
 
-Milestone 1 plus its RGB-quality correction are complete and evidence-backed. The workspace is a UE 5.8 Blank C++ project with project-local VibeUE/MCP enabled. The required build/relaunch script starts the MCP server, and the live endpoint has successfully executed Unreal Python, API discovery, asset operations, and viewport capture.
+Milestones 1 and 2 are complete and evidence-backed. The workspace is a UE 5.8 Blank C++ project with project-local VibeUE/MCP enabled. The live endpoint has successfully executed Unreal Python, API discovery, asset operations, capture, and validation.
+
+Milestone 2 adds a deterministic ten-frame batch contract. `BatchBaseSeed` and `frame_index` derive an independent `frame_seed`; C++ samples object pose, camera orbit/FOV, and fill intensity, captures indexed RGB/mask/JSON products, and writes operational timings to `run_manifest.json`. External Python validates the whole run and compares SHA-256 hashes for deterministic source products. The accepted proof is `run_0007` versus `run_0008`: all 20 frames validate and all 30 compared RGB/mask/metadata products are byte-identical.
 
 Only `003_cracker_box` has been imported, as intended by the spike. Direct OBJ import was rejected because Unreal interpreted metre coordinates as centimetres. The accepted asset comes from the versioned Blender normalizer and has Unreal bounds `7.180001 × 16.403601 × 21.343700 cm`, bottom-centre pivot, texture/material, and coherent UV0.
 
@@ -50,21 +52,32 @@ Run tests from `Tools/Python`:
 py -3 -m unittest discover -s tests -v
 ```
 
+For the accepted batch proof:
+
+```powershell
+py -3 Tools\Python\validate_run.py Saved\SyntheticWorkbench\Smoke\run_0007 --compare Saved\SyntheticWorkbench\Smoke\run_0008
+```
+
+## Accepted M2 evidence
+
+- Ten independently derived frame seeds from base seed `12345` produced unique `frame_000000` through `frame_000009` products.
+- Every frame passed pair, dimensions, ID, bounds, visibility, sampled-range, RGB-quality, and mask-derived bbox validation.
+- Independent runs `run_0007` and `run_0008` match SHA-256 for every metadata JSON, RGB PNG, and mask PNG.
+- `run_0007` generation time was 1,396.471 ms total / 139.647 ms mean; `run_0008` was 1,392.636 ms total / 139.264 ms mean.
+- Visual inspection covered front, rear, near, and far randomized views; overlays align with the visible cracker-box pixels.
+- The fill light is `Movable` and does not cast shadows. This preserves intensity randomization while avoiding a second cached shadow; the key light remains the single readable shadow source.
+- The capture-specific render policy disables MegaLights, dynamic GI, Lumen reflections, temporal accumulation, motion blur, DOF, bloom, and AO while retaining direct/key/skylight illumination and deterministic 2x spatial supersampling.
+- Five external Python regression tests pass.
+
 ## Next milestone
 
-Implement seed-driven scene parameter sampling and a frame index/output contract, then run a deterministic ten-frame smoke test before importing the other four YCB objects or generating at scale. The smoke test must prove:
-
-1. same config + seed sequence gives identical metadata and masks;
-2. frame keys are unique and pair RGB/mask/JSON exactly;
-3. sampled camera/object/light parameters stay inside declared bounds;
-4. every frame passes the existing validator;
-5. generation time is recorded per frame.
+Import and normalize the remaining four selected YCB assets one at a time, extend the registry/scene sampler to multiple classes and occlusion, then export a small COCO dataset. Keep the same ten-frame smoke gate after each structural extension; do not start detector training until multi-object COCO validation passes.
 
 ## Known limitations
 
-- M1 records an explicit seed but uses a deliberately fixed scene; randomization is not implemented yet.
+- M2 randomization is deliberately kinematic and one-object; physics scatter and multi-object occlusion are not implemented yet.
 - Metadata stores camera pose as Unreal location plus pitch/yaw/roll, an extrinsic representation, but does not yet emit a matrix form.
 - Exact masks currently cost one silhouette render per object. Profile before scaling object counts.
 - RGB quality thresholds are calibrated for the current textured object/scale; make them scale/class-aware before accepting all five YCB classes.
 - No COCO dataset, detector training, real YCB-Video evaluation, or domain-randomization comparison has started.
-- VibeUE is a separately managed nested repository and is ignored by the parent project. Its required launch script has a local change adding `-ModelContextProtocolStartServer`; decide whether to carry that as a small upstream patch, wrapper, or documented setup step before publishing.
+- The machine's `Build.bat` / bundled-dotnet UBT launcher currently raises a GUI exception before writing a fresh UBT log. Do not use `BuildAndLaunchGame.ps1`, `Build.bat`, or `dotnet UnrealBuildTool.dll` in automation. The final M2 `.cpp` change was compiled and linked with MSVC using existing Unreal response files; header/UHT changes require a safe UBT repair first. See `AGENTS.md`.

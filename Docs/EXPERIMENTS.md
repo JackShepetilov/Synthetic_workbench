@@ -178,3 +178,30 @@ The no-AA reference preserved texture detail but produced visibly poor geometric
 - In the viewport test, the rig was deliberately displaced before capture. Capture restored it to viewport location `(42,-55,34)`, copied rotation, recorded viewport HFOV `67` in metadata, and passed validation.
 - `Pilot Capture Rig` made `SW_M1_CaptureRig` the reported pilot actor; `Stop Piloting` returned the pilot actor to `None`.
 - Both Python regression tests passed. Unreal reported the persisted output field as `Saved/SyntheticWorkbench/Manual/shot_001` and no dirty content packages after save.
+
+## E-007 — Deterministic ten-frame smoke test
+
+**Date:** 2026-07-21
+**Status:** Completed
+
+### Implementation
+
+- C++ derives a random-access `frame_seed` from base seed plus frame index and samples bounded object pose, orbit camera/FOV, and fill intensity with a fresh `FRandomStream` per frame.
+- Batch capture allocates append-only run directories, restores the pre-run scene through scope-exit guards, writes `frame_000000` through `frame_000009`, and records timings only in `run_manifest.json`.
+- External Python validates manifest identity/order, seed derivation, sampled bounds, visibility, all frame bundles, and optional deterministic comparison of metadata/RGB/mask SHA-256 hashes.
+
+### Rejected attempts and diagnosis
+
+- Initial pairs validated individually but some RGB hashes differed while masks matched. Frame metadata also differed by one last decimal because it re-read actor transforms after application; metadata now serializes the sampled values directly.
+- Disabling MegaLights, Lumen GI/reflections, AO, and resetting camera-cut state removed hidden renderer features but did not eliminate the repeatable shadow-region difference.
+- Pixel localization showed the mismatch outside the visible object bbox in the secondary fill shadow. The fill was `Stationary`, intensity-randomized, and shadow-casting. Making it `Movable` and shadowless removed the state leak; the key retains the single intentional shadow.
+- `BuildAndLaunchGame.ps1` and direct `Build.bat` both invoked the machine's failing bundled `dotnet` launcher and produced a GUI exception before a fresh UBT log. They must not be used. Because the final change was `.cpp`-only and existing UHT/build response files were current, MSVC compiled and linked the module directly with exit code 0; the loaded DLL timestamp/content and new metadata fields proved the new binary was active.
+
+### Accepted evidence
+
+- `run_0007` and `run_0008` each contain ten valid synchronized frames at 640x480.
+- All 30 deterministic products (10 metadata, 10 RGB, 10 masks) match byte-for-byte across the two runs.
+- Visible support ranges from 12,461 to 27,075 pixels; every bbox is in bounds and derived from the exact mask.
+- Generation timing: run 7 = 1,396.471 ms total / 139.647 ms mean; run 8 = 1,392.636 ms total / 139.264 ms mean.
+- Three representative overlays were visually inspected. The box is textured and sharp, the visible-pixel boxes align, and lighting has one readable shadow without a competing fill shadow.
+- Five Python regression tests passed; Python bytecode compilation and `git diff --check` passed.

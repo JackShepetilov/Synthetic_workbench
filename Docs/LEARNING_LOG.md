@@ -147,3 +147,27 @@ The first UI version exposed a directory but reused it, so fixed `frame_000000` 
 ### Exercise
 
 Enter pilot mode, compose two noticeably different views, and press **Capture + Validate** after each. Verify that two different shot directories exist, then compare their metadata camera transforms and mask-derived boxes. Class ID, instance ID, image size, and rendering policy should remain invariant.
+
+## 2026-07-21 — Milestone 2 deterministic batch completed
+
+### Three files/functions to understand
+
+1. `ASWCaptureRig::DeriveFrameSeed` and `SampleFrame` make each sample a pure random-access function of base seed, frame index, and declared bounds.
+2. `ASWCaptureRig::CaptureBatch` is the run transaction: apply sample, emit indexed products, time the operation, append the manifest, and restore the editor scene even on failure.
+3. `validate_run` / `compare_deterministic_outputs` in `run_validation.py` enforce the run contract and distinguish deterministic source hashes from operational timing.
+
+### Central invariant
+
+For a fixed configuration, `base_seed`, and `frame_index`, the sampled scene state and synchronized RGB/mask/metadata products are identical regardless of prior frames or prior batch runs. Timing and run-directory identity may differ but never enter the deterministic frame products.
+
+### Configuration entry point
+
+Select `SW_M1_CaptureRig` and open **Synthetic Workbench > Batch**. The main inputs are `Batch Base Seed`, `Batch Frame Count`, append-only `Batch Output Directory`, `Batch Light Actor`, and the bounded `Batch Randomization` struct. Use **Generate + Validate Batch** for the complete path.
+
+### Failure mode: a seeded renderer can still contain hidden state
+
+The seed correctly reproduced object/camera/light samples and masks, yet RGB differed in a secondary shadow because a stationary shadow-casting fill retained renderer cache state. A seed only controls variables included in the model; it cannot control unrecorded temporal caches. Pixel-localizing the difference, then making the randomized fill movable and shadowless, restored the pure-function contract.
+
+### Exercise
+
+Change only `camera_distance_max_cm` from 78 to 82 and run two ten-frame batches with the same base seed. First predict which frame hashes must still agree across the pair and which hashes must differ from the accepted run. Verify the prediction, then restore 78; do not change the seed function.

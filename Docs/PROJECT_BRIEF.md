@@ -35,5 +35,4 @@ Depth, normals, optical flow, 6DoF pose estimation, packaged generation, Unreal 
 
 ## Current milestone
 
-Milestone 1 is one complete frame: one scene → synchronized RGB + instance mask + metadata JSON → mask-derived bounding box → overlay → automatic validation.
-
+Milestone 2 is complete: a bounded seed-driven scene sampler produces a validated, byte-reproducible ten-frame RGB/mask/metadata run with per-frame timings. The next milestone extends the same contract to the remaining selected YCB assets, multi-object occlusion, and a small validated COCO export before detector training.

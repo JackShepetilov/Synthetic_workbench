@@ -80,3 +80,26 @@ Inclusive pixel extrema avoid the one-pixel error common when converting a discr
 ## Central invariant
 
 One explicit seed and one frame key produce a mutually consistent RGB image, lossless instance mask, metadata snapshot, and all derived annotations. Derived annotations never become a second source of truth.
+
+## Milestone 2 batch contract
+
+```text
+base_seed + frame_index + bounded config
+                 |
+                 v
+        deterministic frame_seed
+                 |
+                 v
+ fresh per-frame RNG -> object pose + camera/FOV + fill intensity
+                 |
+                 v
+ synchronized frame_NNNNNN RGB + mask + JSON
+                 |
+                 +--> frame validation / visible bbox / overlay
+                 |
+                 +--> run_manifest timing (operational, non-deterministic)
+```
+
+The batch is random-access rather than stream-random: frame 7 does not depend on how many RNG calls frames 0–6 consumed. A deterministic run comparison hashes per-frame metadata, RGB, and mask; it deliberately excludes run keys, wall-clock timings, validation reports, annotations, and overlays.
+
+For the accepted narrow-render baseline, the capture rig disables temporal/stochastic lighting features and uses a shadowless movable randomized fill plus one shadow-casting key. This keeps lighting variation visible while preserving a single readable and reproducible shadow.

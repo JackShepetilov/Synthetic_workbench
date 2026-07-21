@@ -108,7 +108,11 @@ def validate_frame(frame_directory: Path, write_outputs: bool = True) -> dict:
     metadata_files = [path for path in metadata_files if not path.name.endswith("_annotations.json")]
     if len(metadata_files) != 1:
         raise ValueError(f"expected exactly one frame metadata JSON, found {len(metadata_files)}")
-    metadata_path = metadata_files[0]
+    return validate_frame_file(metadata_files[0], write_outputs=write_outputs)
+
+
+def validate_frame_file(metadata_path: Path, write_outputs: bool = True) -> dict:
+    frame_directory = metadata_path.parent
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     frame_key = metadata["frame_key"]
     rgb_path = frame_directory / f"{frame_key}_rgb.png"
