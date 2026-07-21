@@ -94,6 +94,7 @@ Milestone 4 is controlled dataset generation: define narrow-render and domain-ra
 - COCO export passed for both runs: 10 images, 30 annotations, and 5 categories each. Every bbox and area comes from visible instance-mask pixels.
 - Visual inspection covered boxes/cans/bottle and the sideways drill. Overlays align with visible support, and exact masks contain the three expected IDs without filtered boundary colours.
 - Eight external Python regression tests pass.
+- Manual `shot_007` proves active-but-invisible handling: visible IDs 1/2/3/5 receive boxes, instance 4 is listed in `invisible_instance_ids`, and the overlay is still produced. The stricter batch gate continues to require all sampled active objects to be visible.
 
 Reproduce the M3 proof:
 

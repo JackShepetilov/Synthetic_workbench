@@ -195,3 +195,7 @@ The first multi-object mask visibly contained three shapes, but every pixel deco
 ### Exercise
 
 Temporarily move the mustard bottle so it occludes part of the soup can in one fixed frame. Predict which COCO fields change for the soup can (`bbox`, `area`, or both), run capture and validation, and explain why the occluder's pixels must not appear under the soup-can ID. Restore the level afterward.
+
+### Exercise result: active versus visible
+
+The user's variant placed the mustard bottle completely outside visible support. This exposed an overly strict validator assumption: metadata described five active actors, while only IDs 1/2/3/5 existed in the mask. The corrected contract keeps the mustard transform in metadata, records ID 4 as invisible, and emits no bbox for it. Manual capture accepts this; the automated smoke gate still requires every deliberately sampled object to exceed its visibility minimum.

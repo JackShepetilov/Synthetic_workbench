@@ -137,3 +137,9 @@ Report near-black fraction, but do not reject an object merely because more than
 **Status:** Accepted — 2026-07-21
 
 COCO `bbox` is the inclusive visible-pixel extent `[x,y,width,height]`, and `area` is the count of pixels carrying that instance ID. Category definitions come from the run manifest class catalog. Projected bounds and mesh surface area are never annotation authorities.
+
+## D-024 — Active scene objects are not necessarily visible annotations
+
+**Status:** Accepted — 2026-07-21
+
+Single-frame validation permits active metadata objects that have zero visible mask pixels and reports them in `invisible_instance_ids`; they receive no bbox or COCO annotation. Batch smoke validation remains stricter and requires every deliberately placed active object to be visible above the configured pixel minimum.

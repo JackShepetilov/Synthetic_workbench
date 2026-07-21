@@ -159,6 +159,11 @@ def validate_run(run_directory: Path, write_outputs: bool = True) -> dict:
         generation_times_ms.append(generation_time_ms)
 
         frame_result = validate_frame_file(metadata_path, write_outputs=write_outputs)
+        if len(frame_result["instances"]) != expected_active_objects:
+            raise ValueError(
+                f"{frame_key} has {len(frame_result['instances'])} visible objects; "
+                f"expected all {expected_active_objects} active objects to be visible"
+            )
         for instance in frame_result["instances"]:
             if int(instance["visible_pixel_count"]) < minimum_visible_pixels:
                 raise ValueError(

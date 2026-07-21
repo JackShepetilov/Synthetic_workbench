@@ -153,10 +153,17 @@ def validate_frame_file(metadata_path: Path, write_outputs: bool = True) -> dict
     if unexpected_ids:
         raise ValueError(f"mask contains IDs absent from metadata: {unexpected_ids[:20]}")
 
+    visible_ids = present_ids - {0}
+    if not visible_ids:
+        raise ValueError("frame has no visible registered instances")
+    invisible_instance_ids = sorted(set(object_by_id) - visible_ids)
+
     visible_instances: list[VisibleInstance] = []
     rgb_quality_by_instance: dict[str, dict[str, object]] = {}
     width, height = expected_size
     for instance_id, obj in sorted(object_by_id.items()):
+        if instance_id not in visible_ids:
+            continue
         bbox, pixel_count = visible_box(id_map, instance_id)
         x, y, box_width, box_height = bbox
         if x < 0 or y < 0 or x + box_width > width or y + box_height > height:
@@ -210,6 +217,7 @@ def validate_frame_file(metadata_path: Path, write_outputs: bool = True) -> dict
                     "schema_version": 1,
                     "frame_key": frame_key,
                     "instances": [asdict(item) for item in visible_instances],
+                    "invisible_instance_ids": invisible_instance_ids,
                     "rgb_quality_by_instance": rgb_quality_by_instance,
                 },
                 indent=2,
@@ -224,6 +232,7 @@ def validate_frame_file(metadata_path: Path, write_outputs: bool = True) -> dict
         "size": list(expected_size),
         "present_ids": sorted(present_ids),
         "instances": [asdict(item) for item in visible_instances],
+        "invisible_instance_ids": invisible_instance_ids,
         "rgb_quality_by_instance": rgb_quality_by_instance,
         "overlay": str(overlay_path),
         "annotations": str(annotations_path),

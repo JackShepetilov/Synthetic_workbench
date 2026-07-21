@@ -233,3 +233,10 @@ The no-AA reference preserved texture detail but produced visibly poor geometric
 - COCO export: 10 images, 30 annotations, 5 categories for each run.
 - Representative overlays for frames 0 and 2 were visually inspected; boxes tightly follow visible cracker/sugar/soup and drill/mustard/soup masks.
 - Eight Python tests pass.
+
+## E-009 — Manual off-screen-object regression
+
+**Date:** 2026-07-21
+**Status:** Completed
+
+The user composed a manual frame with five active registry entries but no visible mustard-bottle pixels. The original frame validator stopped before writing an overlay. `shot_007` proved that active scene membership and visible annotation membership must be separate. The corrected validator reports instance 4 in `invisible_instance_ids`, validates and annotates visible IDs 1/2/3/5, and writes the overlay. Batch validation still requires all three sampled objects to be visible. Nine Python regression tests pass, including a synthetic active-but-offscreen case.
