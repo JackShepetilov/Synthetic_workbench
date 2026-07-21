@@ -8,7 +8,7 @@ public class Synthetic_workbench : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 	
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "ImageCore", "Json" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "ImageCore", "RenderCore", "Json" });
 
 		PrivateDependencyModuleNames.AddRange(new string[] {  });
 

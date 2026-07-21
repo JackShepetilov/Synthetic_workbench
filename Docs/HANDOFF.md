@@ -2,11 +2,11 @@
 
 ## Current state — 2026-07-21
 
-Milestone 1 is complete and evidence-backed. The workspace is a UE 5.8 Blank C++ project with project-local VibeUE/MCP enabled. The required build/relaunch script starts the MCP server, and the live endpoint has successfully executed Unreal Python, API discovery, asset operations, and viewport capture.
+Milestone 1 plus its RGB-quality correction are complete and evidence-backed. The workspace is a UE 5.8 Blank C++ project with project-local VibeUE/MCP enabled. The required build/relaunch script starts the MCP server, and the live endpoint has successfully executed Unreal Python, API discovery, asset operations, and viewport capture.
 
 Only `003_cracker_box` has been imported, as intended by the spike. Direct OBJ import was rejected because Unreal interpreted metre coordinates as centimetres. The accepted asset comes from the versioned Blender normalizer and has Unreal bounds `7.180001 × 16.403601 × 21.343700 cm`, bottom-centre pivot, texture/material, and coherent UV0.
 
-The level `/Game/SyntheticWorkbench/Levels/L_M1_Capture` contains the accepted object, tabletop, lighting, and `SW_M1_CaptureRig`. The C++ rig emits synchronized RGB, exact instance-ID mask, and metadata. External Python validates the bundle, computes a visible-pixel bbox, and writes annotations plus overlay.
+The level `/Game/SyntheticWorkbench/Levels/L_M1_Capture` contains the accepted object, tabletop, fixed neutral lighting, and `SW_M1_CaptureRig`. The C++ rig emits synchronized RGB, exact instance-ID mask, and metadata. RGB now uses manual exposure, native-resolution spatial FXAA, no temporal/cinematic blur, and an explicit shader/texture readiness barrier. External Python validates the bundle, computes a visible-pixel bbox, measures ROI photometric quality, and writes annotations plus overlay.
 
 ## Accepted M1 evidence
 
@@ -17,6 +17,9 @@ The level `/Game/SyntheticWorkbench/Levels/L_M1_Capture` contains the accepted o
 - Two separate captures with the same seed produced matching RGB, mask, and JSON SHA-256 hashes.
 - Unit test passed; RGB, overlay, mesh/UV evidence, and VibeUE viewport capture were visually inspected.
 - Generated evidence lives under ignored `Saved/SyntheticWorkbench/`.
+- Corrected cold-first RGB: 0% white/black clipping, p50 171.243, p99 224.643, Laplacian variance 2419.12, boundary contrast 42.133.
+- Cold-first and immediate repeat bundles match byte-for-byte. Cold-first cost was 1.93 s; warm repeat was 46.6 ms.
+- Validator now rejects the old overexposed image and grey fallback material automatically.
 
 ## Important files
 
@@ -55,5 +58,6 @@ Implement seed-driven scene parameter sampling and a frame index/output contract
 - M1 records an explicit seed but uses a deliberately fixed scene; randomization is not implemented yet.
 - Metadata stores camera pose as Unreal location plus pitch/yaw/roll, an extrinsic representation, but does not yet emit a matrix form.
 - Exact masks currently cost one silhouette render per object. Profile before scaling object counts.
+- RGB quality thresholds are calibrated for the current textured object/scale; make them scale/class-aware before accepting all five YCB classes.
 - No COCO dataset, detector training, real YCB-Video evaluation, or domain-randomization comparison has started.
 - VibeUE is a separately managed nested repository and is ignored by the parent project. Its required launch script has a local change adding `-ModelContextProtocolStartServer`; decide whether to carry that as a small upstream patch, wrapper, or documented setup step before publishing.

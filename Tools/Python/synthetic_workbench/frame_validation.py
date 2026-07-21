@@ -7,6 +7,11 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
+MAX_WHITE_CLIP_FRACTION = 0.02
+MAX_BLACK_CLIP_FRACTION = 0.02
+MIN_INTERIOR_LAPLACIAN_VARIANCE = 250.0
+MIN_MASK_BOUNDARY_CONTRAST = 5.0
+
 
 @dataclass(frozen=True)
 class VisibleInstance:
@@ -15,6 +20,71 @@ class VisibleInstance:
     class_name: str
     bbox_xywh: tuple[int, int, int, int]
     visible_pixel_count: int
+
+
+def rgb_quality_metrics(rgb: np.ndarray, visible_mask: np.ndarray) -> dict[str, object]:
+    if rgb.ndim != 3 or rgb.shape[2] != 3:
+        raise ValueError(f"rgb must have shape HxWx3, got {rgb.shape}")
+    if visible_mask.shape != rgb.shape[:2]:
+        raise ValueError("visible mask and RGB dimensions differ")
+    if not np.any(visible_mask):
+        raise ValueError("cannot measure RGB quality without visible object pixels")
+
+    pixels = rgb[visible_mask].astype(np.float32)
+    luminance = pixels @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    white_clip = np.all(pixels >= 250.0, axis=1)
+    black_clip = np.all(pixels <= 5.0, axis=1)
+    per_channel_clip = np.mean(pixels >= 250.0, axis=0)
+
+    grayscale = (
+        rgb[..., 0].astype(np.float32) * 0.2126
+        + rgb[..., 1].astype(np.float32) * 0.7152
+        + rgb[..., 2].astype(np.float32) * 0.0722
+    )
+    interior = visible_mask.copy()
+    interior[[0, -1], :] = False
+    interior[:, [0, -1]] = False
+    interior &= np.roll(visible_mask, 1, axis=0)
+    interior &= np.roll(visible_mask, -1, axis=0)
+    interior &= np.roll(visible_mask, 1, axis=1)
+    interior &= np.roll(visible_mask, -1, axis=1)
+    laplacian = (
+        -4.0 * grayscale
+        + np.roll(grayscale, 1, axis=0)
+        + np.roll(grayscale, -1, axis=0)
+        + np.roll(grayscale, 1, axis=1)
+        + np.roll(grayscale, -1, axis=1)
+    )
+    sharpness_values = laplacian[interior]
+    boundary_differences = []
+    horizontal_boundary = visible_mask[:, 1:] != visible_mask[:, :-1]
+    vertical_boundary = visible_mask[1:, :] != visible_mask[:-1, :]
+    boundary_differences.extend(
+        np.abs(grayscale[:, 1:] - grayscale[:, :-1])[horizontal_boundary].tolist()
+    )
+    boundary_differences.extend(
+        np.abs(grayscale[1:, :] - grayscale[:-1, :])[vertical_boundary].tolist()
+    )
+    boundary_values = np.asarray(boundary_differences, dtype=np.float32)
+
+    return {
+        "luminance_percentiles": {
+            "p01": round(float(np.percentile(luminance, 1)), 3),
+            "p50": round(float(np.percentile(luminance, 50)), 3),
+            "p99": round(float(np.percentile(luminance, 99)), 3),
+        },
+        "white_clip_fraction": round(float(np.mean(white_clip)), 6),
+        "black_clip_fraction": round(float(np.mean(black_clip)), 6),
+        "per_channel_high_clip_fraction_rgb": [round(float(value), 6) for value in per_channel_clip],
+        "interior_laplacian_variance": round(float(np.var(sharpness_values)), 3)
+        if sharpness_values.size
+        else 0.0,
+        "interior_pixel_count": int(sharpness_values.size),
+        "mask_boundary_luminance_contrast_mean": round(float(np.mean(boundary_values)), 3)
+        if boundary_values.size
+        else 0.0,
+        "mask_boundary_sample_count": int(boundary_values.size),
+    }
 
 
 def decode_instance_ids(mask_rgb: np.ndarray) -> np.ndarray:
@@ -55,6 +125,7 @@ def validate_frame(frame_directory: Path, write_outputs: bool = True) -> dict:
         )
 
     mask_rgb = np.asarray(mask_image)
+    rgb_array = np.asarray(rgb_image)
     id_map = decode_instance_ids(mask_rgb)
     objects = metadata.get("objects", [])
     object_by_id = {int(obj["instance_id"]): obj for obj in objects}
@@ -70,6 +141,7 @@ def validate_frame(frame_directory: Path, write_outputs: bool = True) -> dict:
         raise ValueError(f"mask contains IDs absent from metadata: {unexpected_ids[:20]}")
 
     visible_instances: list[VisibleInstance] = []
+    rgb_quality_by_instance: dict[str, dict[str, object]] = {}
     width, height = expected_size
     for instance_id, obj in sorted(object_by_id.items()):
         bbox, pixel_count = visible_box(id_map, instance_id)
@@ -85,6 +157,28 @@ def validate_frame(frame_directory: Path, write_outputs: bool = True) -> dict:
                 visible_pixel_count=pixel_count,
             )
         )
+        quality = rgb_quality_metrics(rgb_array, id_map == instance_id)
+        if quality["white_clip_fraction"] > MAX_WHITE_CLIP_FRACTION:
+            raise ValueError(
+                f"instance {instance_id} white clipping exceeds {MAX_WHITE_CLIP_FRACTION:.1%}: "
+                f"{quality['white_clip_fraction']:.1%}"
+            )
+        if quality["black_clip_fraction"] > MAX_BLACK_CLIP_FRACTION:
+            raise ValueError(
+                f"instance {instance_id} black clipping exceeds {MAX_BLACK_CLIP_FRACTION:.1%}: "
+                f"{quality['black_clip_fraction']:.1%}"
+            )
+        if quality["interior_laplacian_variance"] < MIN_INTERIOR_LAPLACIAN_VARIANCE:
+            raise ValueError(
+                f"instance {instance_id} RGB texture sharpness is too low: "
+                f"{quality['interior_laplacian_variance']}"
+            )
+        if quality["mask_boundary_luminance_contrast_mean"] < MIN_MASK_BOUNDARY_CONTRAST:
+            raise ValueError(
+                f"instance {instance_id} RGB/mask boundary contrast is too low: "
+                f"{quality['mask_boundary_luminance_contrast_mean']}"
+            )
+        rgb_quality_by_instance[str(instance_id)] = quality
 
     overlay_path = frame_directory / f"{frame_key}_overlay.png"
     annotations_path = frame_directory / f"{frame_key}_annotations.json"
@@ -102,6 +196,7 @@ def validate_frame(frame_directory: Path, write_outputs: bool = True) -> dict:
                     "schema_version": 1,
                     "frame_key": frame_key,
                     "instances": [asdict(item) for item in visible_instances],
+                    "rgb_quality_by_instance": rgb_quality_by_instance,
                 },
                 indent=2,
             ),
@@ -115,7 +210,7 @@ def validate_frame(frame_directory: Path, write_outputs: bool = True) -> dict:
         "size": list(expected_size),
         "present_ids": sorted(present_ids),
         "instances": [asdict(item) for item in visible_instances],
+        "rgb_quality_by_instance": rgb_quality_by_instance,
         "overlay": str(overlay_path),
         "annotations": str(annotations_path),
     }
-

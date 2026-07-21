@@ -51,3 +51,27 @@ The first material-colour render looked like a silhouette but contained grey val
 ### Exercise
 
 Add a second cube actor behind the cracker box with `instance_id=2` and a distinct `class_id`. Predict the allowed mask colours and how partial occlusion changes each mask-derived bbox. Keep the change local; the validator should pass without modifying its decoding logic.
+
+## 2026-07-21 — RGB quality checkpoint completed
+
+### Three files/functions to understand
+
+1. `ASWCaptureRig::ASWCaptureRig` defines the reference camera policy: manual exposure, native resolution, spatial FXAA, and disabled temporal/cinematic effects.
+2. `ASWCaptureRig::CaptureFrame` makes material shader completion and texture residency explicit preconditions before it records RGB.
+3. `rgb_quality_metrics` measures clipping, luminance, interior Laplacian variance, and RGB/mask boundary contrast only on the visible object support.
+
+### Central invariant
+
+A valid mask is not enough: every recorded RGB object must also be present, textured, unclipped, and spatially aligned with that mask. Cold-start and warm-repeat captures for the same frozen state must be byte-identical.
+
+### Configuration entry point
+
+The fixed capture policy lives in the C++ rig constructor. Scene lighting remains inspectable in `/Game/SyntheticWorkbench/Levels/L_M1_Capture`; the accepted fill light has intensity 15, source radius 10 cm, soft source radius 5 cm, and neutral colour.
+
+### Failure mode: asynchronous readiness masquerades as valid data
+
+Immediately after loading the level, the mask rendered correctly while RGB first omitted the object and later showed a grey fallback shader. Repeating captures eventually appeared to fix it, which is dangerous because it makes data quality depend on timing. The accepted solution blocks on shader completion and streaming, then records only after deterministic warm-up passes. The validator independently rejects missing edges, overexposure, and low texture sharpness.
+
+### Exercise
+
+Temporarily remove `EnsureIsComplete`, restart the Editor, and predict the sequence of boundary contrast and Laplacian variance across the first three captures. Do not commit the change; use it to explain why a warm-up must be a declared pipeline stage rather than an arbitrary sleep.

@@ -3,6 +3,8 @@
 #include "Components/MeshComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/SceneComponent.h"
+#include "ContentStreaming.h"
+#include "Engine/Scene.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "HAL/FileManager.h"
 #include "ImageUtils.h"
@@ -11,6 +13,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "RenderingThread.h"
 
 namespace
 {
@@ -42,6 +45,28 @@ ASWCaptureRig::ASWCaptureRig()
 	RgbCapture->bCaptureEveryFrame = false;
 	RgbCapture->bCaptureOnMovement = false;
 	RgbCapture->CaptureSource = SCS_FinalColorLDR;
+	RgbCapture->bIgnoreScreenPercentage = true;
+	RgbCapture->bAlwaysPersistRenderingState = false;
+	RgbCapture->LODDistanceFactor = 1.0f;
+	RgbCapture->ShowFlags.SetAntiAliasing(true);
+	RgbCapture->ShowFlags.SetTemporalAA(false);
+	RgbCapture->ShowFlags.SetEyeAdaptation(false);
+	RgbCapture->ShowFlags.SetMotionBlur(false);
+	RgbCapture->ShowFlags.SetDepthOfField(false);
+	RgbCapture->ShowFlags.SetBloom(false);
+	RgbCapture->ShowFlags.SetLensFlares(false);
+	RgbCapture->PostProcessSettings.bOverride_AutoExposureMethod = true;
+	RgbCapture->PostProcessSettings.AutoExposureMethod = EAutoExposureMethod::AEM_Manual;
+	RgbCapture->PostProcessSettings.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
+	RgbCapture->PostProcessSettings.AutoExposureApplyPhysicalCameraExposure = false;
+	RgbCapture->PostProcessSettings.bOverride_AutoExposureBias = true;
+	RgbCapture->PostProcessSettings.AutoExposureBias = 0.0f;
+	RgbCapture->PostProcessSettings.bOverride_MotionBlurAmount = true;
+	RgbCapture->PostProcessSettings.MotionBlurAmount = 0.0f;
+	RgbCapture->PostProcessSettings.bOverride_DepthOfFieldEnabled = true;
+	RgbCapture->PostProcessSettings.DepthOfFieldEnabled = false;
+	RgbCapture->PostProcessSettings.bOverride_BloomIntensity = true;
+	RgbCapture->PostProcessSettings.BloomIntensity = 0.0f;
 
 	MaskCapture = CreateDefaultSubobject<USceneCaptureComponent2D>(TEXT("MaskCapture"));
 	MaskCapture->SetupAttachment(Root);
@@ -142,6 +167,38 @@ bool ASWCaptureRig::CaptureFrame(int32 Seed, const FString& OutputDirectory, FSt
 	const FString MaskFilename = FPaths::Combine(AbsoluteDirectory, FrameStem + TEXT("_mask.png"));
 	const FString MetadataFilename = FPaths::Combine(AbsoluteDirectory, FrameStem + TEXT(".json"));
 
+	// Force the registered object's material textures toward full residency before the
+	// recorded pass. This avoids silently saving a grey proxy or a missing cold-load mesh.
+	for (const FSWCaptureObject& Entry : CaptureObjects)
+	{
+		TArray<UMeshComponent*> Components;
+		Entry.Actor->GetComponents<UMeshComponent>(Components);
+		for (UMeshComponent* Component : Components)
+		{
+			Component->MarkRenderStateDirty();
+			for (int32 MaterialIndex = 0; MaterialIndex < Component->GetNumMaterials(); ++MaterialIndex)
+			{
+				if (UMaterialInterface* Material = Component->GetMaterial(MaterialIndex))
+				{
+					Material->EnsureIsComplete();
+					Material->SetForceMipLevelsToBeResident(false, false, 30.0f);
+				}
+			}
+		}
+	}
+
+	// Pass 1 creates render proxies and contributes streaming views.
+	RgbCapture->CaptureScene();
+	FlushRenderingCommands();
+	const int32 ResourcesStillInFlight = IStreamingManager::Get().StreamAllResources(5.0f);
+	if (ResourcesStillInFlight > 0)
+	{
+		OutError = FString::Printf(TEXT("RGB capture aborted: %d render resources still streaming after 5 seconds"), ResourcesStillInFlight);
+		return false;
+	}
+	// Pass 2 uploads the now-resident resources. Only pass 3 is recorded.
+	RgbCapture->CaptureScene();
+	FlushRenderingCommands();
 	RgbCapture->CaptureScene();
 	if (!SaveRenderTarget(RgbTarget, RgbFilename, OutError))
 	{
@@ -255,6 +312,20 @@ bool ASWCaptureRig::WriteMetadata(int32 Seed, const FString& Filename, FString& 
 	Camera->SetArrayField(TEXT("location_cm"), VectorToJson(GetActorLocation()));
 	Camera->SetArrayField(TEXT("rotation_pitch_yaw_roll_degrees"), RotatorToJson(GetActorRotation()));
 	Root->SetObjectField(TEXT("camera"), Camera);
+
+	TSharedRef<FJsonObject> Rendering = MakeShared<FJsonObject>();
+	Rendering->SetStringField(TEXT("capture_source"), TEXT("FinalColorLDR"));
+	Rendering->SetStringField(TEXT("antialiasing"), TEXT("FXAA_spatial"));
+	Rendering->SetBoolField(TEXT("native_target_resolution"), true);
+	Rendering->SetBoolField(TEXT("temporal_accumulation"), false);
+	Rendering->SetStringField(TEXT("exposure_mode"), TEXT("manual"));
+	Rendering->SetNumberField(TEXT("exposure_compensation_ev"), 0.0);
+	Rendering->SetBoolField(TEXT("motion_blur"), false);
+	Rendering->SetBoolField(TEXT("depth_of_field"), false);
+	Rendering->SetBoolField(TEXT("bloom"), false);
+	Rendering->SetNumberField(TEXT("unrecorded_warmup_passes"), 2);
+	Rendering->SetNumberField(TEXT("streaming_timeout_seconds"), 5.0);
+	Root->SetObjectField(TEXT("rendering"), Rendering);
 
 	TArray<TSharedPtr<FJsonValue>> Objects;
 	for (const FSWCaptureObject& Entry : CaptureObjects)

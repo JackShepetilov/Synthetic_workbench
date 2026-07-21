@@ -85,4 +85,35 @@ The required launch script now supplies `-ModelContextProtocolStartServer`. The 
 
 ### Known limitation
 
-The M1 scene is deliberately fixed: the explicit seed is recorded and repeatable but does not yet sample scene parameters. Multi-frame seed-driven randomization and the ten-frame smoke test are the next milestone.
+The M1 scene is deliberately fixed: the explicit seed is recorded and repeatable but does not yet sample scene parameters. Multi-frame seed-driven randomization and the ten-frame smoke test are the next milestone. The initial photometric choice was later rejected and replaced by E-003.
+
+## E-003 — RGB photometric and cold-start quality correction
+
+**Date:** 2026-07-21  
+**Status:** Completed
+
+### Problem
+
+The first accepted RGB used auto exposure and TSR at 71% screen percentage. It looked overexposed and soft. The whole-frame clipping heuristic hid object-local damage. On a cold level load, RGB could also omit the object or render a grey fallback material while the independently generated mask remained correct.
+
+### Accepted capture policy
+
+- `FinalColorLDR`, manual exposure, exposure compensation 0 EV.
+- Full target resolution through `bIgnoreScreenPercentage`; temporal AA disabled and spatial FXAA retained.
+- Motion blur, depth of field, bloom, lens flare, and eye adaptation disabled.
+- Fixed neutral fill: intensity 15, source radius 10 cm, soft source radius 5 cm, attenuation radius 300 cm.
+- Registered materials call `EnsureIsComplete`, request full mip residency, wait up to five seconds for streaming, and receive two unrecorded warm-up passes.
+
+### Evidence
+
+- Final C++ build succeeded: 4/4 actions.
+- Cold-first generation took 1,931 ms; the immediately repeated warm capture took 46.6 ms.
+- Cold-first and repeat RGB, mask, and metadata SHA-256 hashes match exactly.
+- Accepted object ROI: luminance p01/p50/p99 `29.506 / 171.243 / 224.643`, white clipping `0%`, black clipping `0%`, Laplacian variance `2419.12`, mask-boundary luminance contrast `42.133`.
+- Previous overexposed image is now automatically rejected: white clipping `8.1%` exceeds the 2% gate.
+- Grey fallback image is now automatically rejected: Laplacian variance `77.009` is below the 250 gate.
+- The accepted RGB, overlay, and VibeUE viewport capture were visually inspected under `Saved/SyntheticWorkbench/Evidence/`.
+
+### Interpretation
+
+Geometric correctness and photometric usefulness require separate validation. Exact masks protect annotations, while ROI clipping, texture sharpness, and mask-boundary contrast protect the ML input. Current thresholds are deliberately conservative for the single textured object and must become scale/class-aware before all five objects are accepted.

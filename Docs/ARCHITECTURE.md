@@ -35,6 +35,7 @@ external Python validator + mask-to-box
 - Capture coordination and frame metadata
 - Render-target readback/export when editor scripting is not sufficiently reliable
 - Per-object silhouette readback and exact 24-bit ID composition; rendered colour is never trusted as stored annotation data
+- Fixed RGB photometric policy plus explicit material/shader/streaming readiness before the recorded pass
 
 ### Unreal Python (editor-only)
 
@@ -47,6 +48,7 @@ external Python validator + mask-to-box
 
 - Lossless mask decoding and visible-pixel bounding boxes
 - Pair/shape/ID/bounds/metadata validation
+- Object-ROI photometric gates: clipping, texture sharpness, and RGB/mask boundary contrast
 - COCO export, training, evaluation, plots, and overlays
 
 ### Blueprint/Data Assets

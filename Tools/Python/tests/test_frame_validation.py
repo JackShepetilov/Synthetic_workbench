@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from synthetic_workbench.frame_validation import decode_instance_ids, visible_box
+from synthetic_workbench.frame_validation import decode_instance_ids, rgb_quality_metrics, visible_box
 
 
 class FrameValidationTests(unittest.TestCase):
@@ -13,7 +13,18 @@ class FrameValidationTests(unittest.TestCase):
         id_map = decode_instance_ids(mask)
         self.assertEqual(visible_box(id_map, instance_id), ((2, 1, 4, 3), 12))
 
+    def test_rgb_quality_is_measured_only_inside_visible_mask(self) -> None:
+        rgb = np.zeros((7, 7, 3), dtype=np.uint8)
+        visible = np.zeros((7, 7), dtype=bool)
+        visible[1:6, 1:6] = True
+        rgb[visible] = (100, 120, 140)
+        rgb[3, 3] = (255, 255, 255)
+        metrics = rgb_quality_metrics(rgb, visible)
+        self.assertEqual(metrics["white_clip_fraction"], 0.04)
+        self.assertEqual(metrics["black_clip_fraction"], 0.0)
+        self.assertEqual(metrics["interior_pixel_count"], 9)
+        self.assertGreater(metrics["mask_boundary_luminance_contrast_mean"], 5.0)
+
 
 if __name__ == "__main__":
     unittest.main()
-
