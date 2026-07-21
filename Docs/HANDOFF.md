@@ -2,7 +2,9 @@
 
 ## Current state — 2026-07-21
 
-Milestones 1 and 2 are complete and evidence-backed. The workspace is a UE 5.8 Blank C++ project with project-local VibeUE/MCP enabled. The live endpoint has successfully executed Unreal Python, API discovery, asset operations, capture, and validation.
+Milestones 1, 2, and 3 are complete and evidence-backed. The workspace is a UE 5.8 Blank C++ project with project-local VibeUE/MCP enabled. The live endpoint has successfully executed Unreal Python, API discovery, asset operations, capture, and validation.
+
+Milestone 3 expands the scene registry to all five selected YCB classes and emits three active objects per frame. The sampler rotates class coverage deterministically, records schema-version-2 class and placement metadata, and produces occlusion-aware exact instance IDs. External Python validates multi-class coverage and exports visible-mask boxes and areas to COCO detection JSON.
 
 Milestone 2 adds a deterministic ten-frame batch contract. `BatchBaseSeed` and `frame_index` derive an independent `frame_seed`; C++ samples object pose, camera orbit/FOV, and fill intensity, captures indexed RGB/mask/JSON products, and writes operational timings to `run_manifest.json`. External Python validates the whole run and compares SHA-256 hashes for deterministic source products. The accepted proof is `run_0007` versus `run_0008`: all 20 frames validate and all 30 compared RGB/mask/metadata products are byte-identical.
 
@@ -71,13 +73,31 @@ py -3 Tools\Python\validate_run.py Saved\SyntheticWorkbench\Smoke\run_0007 --com
 
 ## Next milestone
 
-Import and normalize the remaining four selected YCB assets one at a time, extend the registry/scene sampler to multiple classes and occlusion, then export a small COCO dataset. Keep the same ten-frame smoke gate after each structural extension; do not start detector training until multi-object COCO validation passes.
+Milestone 4 is controlled dataset generation: define narrow-render and domain-randomized presets, generate balanced train/validation splits at useful scale, measure throughput, and perform dataset-level QA before detector training. Keep a fixed held-out synthetic split and reserve YCB-Video frames for independent real evaluation.
 
 ## Known limitations
 
-- M2 randomization is deliberately kinematic and one-object; physics scatter and multi-object occlusion are not implemented yet.
+- M3 placement is deliberately kinematic and uses three screen-space-separated objects per frame; physics settling and deliberate heavy-occlusion sampling are not implemented yet.
 - Metadata stores camera pose as Unreal location plus pitch/yaw/roll, an extrinsic representation, but does not yet emit a matrix form.
 - Exact masks currently cost one silhouette render per object. Profile before scaling object counts.
 - RGB quality thresholds are calibrated for the current textured object/scale; make them scale/class-aware before accepting all five YCB classes.
-- No COCO dataset, detector training, real YCB-Video evaluation, or domain-randomization comparison has started.
+- COCO export is proven on the ten-frame smoke run, but no bulk train/validation dataset, detector training, real YCB-Video evaluation, or domain-randomization comparison has started.
 - The machine's `Build.bat` / bundled-dotnet UBT launcher currently raises a GUI exception before writing a fresh UBT log. Do not use `BuildAndLaunchGame.ps1`, `Build.bat`, or `dotnet UnrealBuildTool.dll` in automation. The final M2 `.cpp` change was compiled and linked with MSVC using existing Unreal response files; header/UHT changes require a safe UBT repair first. See `AGENTS.md`.
+
+## Accepted M3 evidence
+
+- Four additional official YCB `google_16k` archives were normalized through the versioned Blender path and imported through Unreal APIs. Exact centimetre bounds, bottom pivot, UV0, material, and texture checks passed for all five classes.
+- `/Game/SyntheticWorkbench/Levels/L_M1_Capture` contains a five-entry registry with stable class/instance IDs 1 through 5.
+- `run_0014` and `run_0015` each contain ten valid 640x480 frames with three active objects per frame and complete five-class coverage.
+- All 30 deterministic products per run (10 metadata JSON, 10 RGB PNG, 10 mask PNG) match byte-for-byte between the two runs.
+- `run_0014` generation time was 1,221.599 ms total / 122.160 ms mean; `run_0015` passed the same Editor-side batch validator.
+- COCO export passed for both runs: 10 images, 30 annotations, and 5 categories each. Every bbox and area comes from visible instance-mask pixels.
+- Visual inspection covered boxes/cans/bottle and the sideways drill. Overlays align with visible support, and exact masks contain the three expected IDs without filtered boundary colours.
+- Eight external Python regression tests pass.
+
+Reproduce the M3 proof:
+
+```powershell
+py -3 Tools\Python\validate_run.py Saved\SyntheticWorkbench\Smoke\run_0014 --compare Saved\SyntheticWorkbench\Smoke\run_0015
+py -3 Tools\Python\export_coco.py Saved\SyntheticWorkbench\Smoke\run_0014
+```

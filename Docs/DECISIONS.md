@@ -107,3 +107,33 @@ The ten-frame gate samples one object's XY/yaw, an orbit camera pose/FOV, and fi
 **Status:** Accepted — 2026-07-21
 
 Use the directional key light as the single readable shadow source. The randomized point fill is `Movable` and does not cast shadows. A stationary shadow-casting fill leaked cached shadow state between otherwise identical batches; disabling its secondary shadow made all RGB hashes repeatable and also removed an undesirable double-shadow studio setup. Capture-specific post processing disables MegaLights, dynamic GI, Lumen reflections, and AO so the narrow baseline does not inherit stochastic or temporal project rendering state.
+
+## D-019 — Versioned five-class YCB registry
+
+**Status:** Accepted — 2026-07-21
+
+Keep source identity, expected physical dimensions, normalized FBX path, Unreal destination, and stable class/instance IDs in `Config/SyntheticWorkbench/ycb_objects.json`. Import through the idempotent Unreal Python script. The registry is configuration evidence; class IDs must not depend on actor discovery order.
+
+## D-020 — Rotating three-object kinematic smoke policy
+
+**Status:** Accepted — 2026-07-21
+
+Activate three of five registered objects per frame, rotate the start index by frame, and place them in deterministic lateral slots with bounded jitter and yaw. This guarantees all-class coverage in ten frames while keeping visibility failures attributable. Heavy occlusion and physics are separate later experiments.
+
+## D-021 — Compiled white target and black depth occluder materials
+
+**Status:** Accepted — 2026-07-21
+
+For each active instance, render all active meshes at native mask resolution: the target uses a saved white material instance and other meshes use a saved black material instance so they still write depth. Threshold only true white pixels, then CPU-compose the exact 24-bit ID. Saved material instances were selected over per-pass dynamic parameter overrides after the latter stayed at the parent default in rendered proxies.
+
+## D-022 — Exposure validation must permit naturally black products
+
+**Status:** Accepted — 2026-07-21
+
+Report near-black fraction, but do not reject an object merely because more than 2% of its texture is black. Reject only near-total darkness or a low 99th-percentile luminance, while retaining clipping, sharpness, and boundary checks. This distinguishes an underexposed frame from valid black rubber on `035_power_drill`.
+
+## D-023 — COCO boxes and areas derive from visible mask support
+
+**Status:** Accepted — 2026-07-21
+
+COCO `bbox` is the inclusive visible-pixel extent `[x,y,width,height]`, and `area` is the count of pixels carrying that instance ID. Category definitions come from the run manifest class catalog. Projected bounds and mesh surface area are never annotation authorities.

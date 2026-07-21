@@ -8,7 +8,8 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 MAX_WHITE_CLIP_FRACTION = 0.02
-MAX_BLACK_CLIP_FRACTION = 0.02
+MAX_NEAR_BLACK_FRACTION = 0.90
+MIN_OBJECT_LUMINANCE_P99 = 32.0
 MIN_INTERIOR_LAPLACIAN_VARIANCE = 250.0
 MIN_MASK_BOUNDARY_CONTRAST = 5.0
 
@@ -85,6 +86,14 @@ def rgb_quality_metrics(rgb: np.ndarray, visible_mask: np.ndarray) -> dict[str, 
         else 0.0,
         "mask_boundary_sample_count": int(boundary_values.size),
     }
+
+
+def is_rgb_exposure_too_dark(quality: dict[str, object]) -> bool:
+    luminance_p99 = float(quality["luminance_percentiles"]["p99"])
+    return bool(
+        quality["black_clip_fraction"] > MAX_NEAR_BLACK_FRACTION
+        or luminance_p99 < MIN_OBJECT_LUMINANCE_P99
+    )
 
 
 def decode_instance_ids(mask_rgb: np.ndarray) -> np.ndarray:
@@ -167,10 +176,11 @@ def validate_frame_file(metadata_path: Path, write_outputs: bool = True) -> dict
                 f"instance {instance_id} white clipping exceeds {MAX_WHITE_CLIP_FRACTION:.1%}: "
                 f"{quality['white_clip_fraction']:.1%}"
             )
-        if quality["black_clip_fraction"] > MAX_BLACK_CLIP_FRACTION:
+        luminance_p99 = float(quality["luminance_percentiles"]["p99"])
+        if is_rgb_exposure_too_dark(quality):
             raise ValueError(
-                f"instance {instance_id} black clipping exceeds {MAX_BLACK_CLIP_FRACTION:.1%}: "
-                f"{quality['black_clip_fraction']:.1%}"
+                f"instance {instance_id} RGB exposure is too dark: "
+                f"near-black={quality['black_clip_fraction']:.1%}, p99={luminance_p99:.1f}"
             )
         if quality["interior_laplacian_variance"] < MIN_INTERIOR_LAPLACIAN_VARIANCE:
             raise ValueError(

@@ -2,7 +2,12 @@ import unittest
 
 import numpy as np
 
-from synthetic_workbench.frame_validation import decode_instance_ids, rgb_quality_metrics, visible_box
+from synthetic_workbench.frame_validation import (
+    decode_instance_ids,
+    is_rgb_exposure_too_dark,
+    rgb_quality_metrics,
+    visible_box,
+)
 
 
 class FrameValidationTests(unittest.TestCase):
@@ -24,6 +29,17 @@ class FrameValidationTests(unittest.TestCase):
         self.assertEqual(metrics["black_clip_fraction"], 0.0)
         self.assertEqual(metrics["interior_pixel_count"], 9)
         self.assertGreater(metrics["mask_boundary_luminance_contrast_mean"], 5.0)
+
+    def test_dark_product_pixels_do_not_imply_underexposure(self) -> None:
+        rgb = np.zeros((10, 10, 3), dtype=np.uint8)
+        visible = np.ones((10, 10), dtype=bool)
+        rgb[:2, :, :] = (180, 60, 20)
+        metrics = rgb_quality_metrics(rgb, visible)
+        self.assertEqual(metrics["black_clip_fraction"], 0.8)
+        self.assertFalse(is_rgb_exposure_too_dark(metrics))
+
+        black_metrics = rgb_quality_metrics(np.zeros_like(rgb), visible)
+        self.assertTrue(is_rgb_exposure_too_dark(black_metrics))
 
 
 if __name__ == "__main__":

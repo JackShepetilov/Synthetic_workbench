@@ -14,7 +14,6 @@
 #include "ImageCore.h"
 #include "ImageUtils.h"
 #include "Json.h"
-#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -501,10 +500,26 @@ bool ASWCaptureRig::ValidateBatchConfiguration(int32 FrameCount, FString& OutErr
 		OutError = TEXT("Batch frame count must lie in [1, 1000]");
 		return false;
 	}
-	if (CaptureObjects.Num() != 1 || !IsValid(CaptureObjects[0].Actor))
+	if (CaptureObjects.IsEmpty() || CaptureObjects.Num() > 64)
 	{
-		OutError = TEXT("The M2 smoke test requires exactly one valid capture object");
+		OutError = TEXT("Batch capture requires between 1 and 64 registered objects");
 		return false;
+	}
+	TSet<int32> InstanceIds;
+	for (const FSWCaptureObject& Entry : CaptureObjects)
+	{
+		if (!IsValid(Entry.Actor) || Entry.ClassId <= 0 || Entry.ClassName.IsEmpty()
+			|| Entry.InstanceId <= 0 || Entry.InstanceId > 0xFFFFFF)
+		{
+			OutError = TEXT("Every capture object needs a valid actor, positive class ID, class name, and 24-bit instance ID");
+			return false;
+		}
+		if (InstanceIds.Contains(Entry.InstanceId))
+		{
+			OutError = FString::Printf(TEXT("Duplicate instance ID %d in CaptureObjects"), Entry.InstanceId);
+			return false;
+		}
+		InstanceIds.Add(Entry.InstanceId);
 	}
 	if (!IsValid(BatchLightActor) || !BatchLightActor->PointLightComponent)
 	{
@@ -592,13 +607,41 @@ FSWFrameRandomizationSample ASWCaptureRig::SampleFrame(
 
 void ASWCaptureRig::ApplyFrameSample(const FSWFrameRandomizationSample& Sample)
 {
-	AActor* ObjectActor = CaptureObjects[0].Actor;
-	ObjectActor->SetActorLocationAndRotation(
-		Sample.ObjectLocation,
-		Sample.ObjectRotation,
-		false,
-		nullptr,
-		ETeleportType::TeleportPhysics);
+	const int32 ObjectCount = CaptureObjects.Num();
+	const int32 ActiveCount = ObjectCount == 1 ? 1 : FMath::Min(3, ObjectCount);
+	const int32 FirstActiveIndex = ObjectCount == 1 ? 0 : Sample.FrameIndex % ObjectCount;
+	const float AzimuthRadians = FMath::DegreesToRadians(Sample.CameraAzimuthDegrees);
+	const FVector ScreenRight(-FMath::Sin(AzimuthRadians), FMath::Cos(AzimuthRadians), 0.0f);
+	const FVector ViewDepth(FMath::Cos(AzimuthRadians), FMath::Sin(AzimuthRadians), 0.0f);
+
+	for (int32 ObjectIndex = 0; ObjectIndex < ObjectCount; ++ObjectIndex)
+	{
+		AActor* ObjectActor = CaptureObjects[ObjectIndex].Actor;
+		const int32 ActiveRank = (ObjectIndex - FirstActiveIndex + ObjectCount) % ObjectCount;
+		const bool bActive = ActiveRank < ActiveCount;
+		ObjectActor->SetActorHiddenInGame(!bActive);
+		if (!bActive)
+		{
+			continue;
+		}
+
+		FRandomStream ObjectStream(DeriveFrameSeed(Sample.FrameSeed, ObjectIndex + 101));
+		const float CentredRank = static_cast<float>(ActiveRank) - 0.5f * static_cast<float>(ActiveCount - 1);
+		const float AlongScreenCm = CentredRank * 18.0f + ObjectStream.FRandRange(-1.5f, 1.5f);
+		const float AlongDepthCm = ObjectStream.FRandRange(-2.5f, 2.5f);
+		FVector ObjectLocation = Sample.ObjectLocation + ScreenRight * AlongScreenCm + ViewDepth * AlongDepthCm;
+		ObjectLocation.Z = Sample.ObjectLocation.Z;
+		const FRotator ObjectRotation(
+			Sample.ObjectRotation.Pitch,
+			ObjectStream.FRandRange(BatchRandomization.ObjectYawMinDegrees, BatchRandomization.ObjectYawMaxDegrees),
+			Sample.ObjectRotation.Roll);
+		ObjectActor->SetActorLocationAndRotation(
+			ObjectLocation,
+			ObjectRotation,
+			false,
+			nullptr,
+			ETeleportType::TeleportPhysics);
+	}
 	SetActorLocationAndRotation(
 		Sample.CameraLocation,
 		Sample.CameraRotation,
@@ -619,7 +662,7 @@ bool ASWCaptureRig::WriteRunManifest(
 	FString& OutError) const
 {
 	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
-	Root->SetNumberField(TEXT("schema_version"), 1);
+	Root->SetNumberField(TEXT("schema_version"), 2);
 	Root->SetStringField(TEXT("status"), TEXT("complete"));
 	Root->SetStringField(TEXT("run_key"), FPaths::GetCleanFilename(OutputDirectory));
 	Root->SetNumberField(TEXT("base_seed"), BaseSeed);
@@ -627,6 +670,25 @@ bool ASWCaptureRig::WriteRunManifest(
 	Root->SetNumberField(TEXT("width"), ImageWidth);
 	Root->SetNumberField(TEXT("height"), ImageHeight);
 	Root->SetBoolField(TEXT("generation_time_is_operational_metadata"), true);
+	Root->SetStringField(TEXT("placement_policy"), CaptureObjects.Num() == 1
+		? TEXT("single_object_uniform_xy_yaw")
+		: TEXT("rotating_three_object_screen_space_slots"));
+
+	TArray<TSharedPtr<FJsonValue>> ClassCatalog;
+	TSet<int32> CatalogClassIds;
+	for (const FSWCaptureObject& Entry : CaptureObjects)
+	{
+		if (CatalogClassIds.Contains(Entry.ClassId))
+		{
+			continue;
+		}
+		CatalogClassIds.Add(Entry.ClassId);
+		TSharedRef<FJsonObject> Category = MakeShared<FJsonObject>();
+		Category->SetNumberField(TEXT("id"), Entry.ClassId);
+		Category->SetStringField(TEXT("name"), Entry.ClassName);
+		ClassCatalog.Add(MakeShared<FJsonValueObject>(Category));
+	}
+	Root->SetArrayField(TEXT("class_catalog"), ClassCatalog);
 
 	const FSWRandomizationConfig& Config = BatchRandomization;
 	TSharedRef<FJsonObject> ConfigJson = MakeShared<FJsonObject>();
@@ -649,6 +711,8 @@ bool ASWCaptureRig::WriteRunManifest(
 	ConfigJson->SetNumberField(TEXT("light_intensity_min"), Config.LightIntensityMin);
 	ConfigJson->SetNumberField(TEXT("light_intensity_max"), Config.LightIntensityMax);
 	ConfigJson->SetNumberField(TEXT("minimum_visible_pixels"), Config.MinimumVisiblePixels);
+	ConfigJson->SetNumberField(TEXT("registered_object_count"), CaptureObjects.Num());
+	ConfigJson->SetNumberField(TEXT("active_objects_per_frame"), CaptureObjects.Num() == 1 ? 1 : FMath::Min(3, CaptureObjects.Num()));
 	Root->SetObjectField(TEXT("randomization_config"), ConfigJson);
 
 	TArray<TSharedPtr<FJsonValue>> Frames;
@@ -701,14 +765,26 @@ bool ASWCaptureRig::CaptureBatch(int32 BaseSeed, int32 FrameCount, const FString
 		return false;
 	}
 
-	AActor* ObjectActor = CaptureObjects[0].Actor;
-	const FTransform OriginalObjectTransform = ObjectActor->GetActorTransform();
+	TArray<FTransform> OriginalObjectTransforms;
+	TArray<bool> OriginalObjectHiddenStates;
+	OriginalObjectTransforms.Reserve(CaptureObjects.Num());
+	OriginalObjectHiddenStates.Reserve(CaptureObjects.Num());
+	for (const FSWCaptureObject& Entry : CaptureObjects)
+	{
+		OriginalObjectTransforms.Add(Entry.Actor->GetActorTransform());
+		OriginalObjectHiddenStates.Add(Entry.Actor->IsHidden());
+	}
 	const FTransform OriginalRigTransform = GetActorTransform();
 	const float OriginalFov = HorizontalFovDegrees;
 	const float OriginalLightIntensity = BatchLightActor->PointLightComponent->Intensity;
 	ON_SCOPE_EXIT
 	{
-		ObjectActor->SetActorTransform(OriginalObjectTransform, false, nullptr, ETeleportType::TeleportPhysics);
+		for (int32 ObjectIndex = 0; ObjectIndex < CaptureObjects.Num(); ++ObjectIndex)
+		{
+			CaptureObjects[ObjectIndex].Actor->SetActorTransform(
+				OriginalObjectTransforms[ObjectIndex], false, nullptr, ETeleportType::TeleportPhysics);
+			CaptureObjects[ObjectIndex].Actor->SetActorHiddenInGame(OriginalObjectHiddenStates[ObjectIndex]);
+		}
 		SetActorTransform(OriginalRigTransform, false, nullptr, ETeleportType::TeleportPhysics);
 		HorizontalFovDegrees = OriginalFov;
 		RgbCapture->FOVAngle = OriginalFov;
@@ -723,8 +799,8 @@ bool ASWCaptureRig::CaptureBatch(int32 BaseSeed, int32 FrameCount, const FString
 		const FSWFrameRandomizationSample Sample = SampleFrame(
 			BaseSeed,
 			FrameIndex,
-			OriginalObjectTransform.GetLocation().Z,
-			OriginalObjectTransform.Rotator());
+			OriginalObjectTransforms[0].GetLocation().Z,
+			OriginalObjectTransforms[0].Rotator());
 		ApplyFrameSample(Sample);
 
 		const double StartSeconds = FPlatformTime::Seconds();
@@ -817,9 +893,43 @@ bool ASWCaptureRig::CaptureFrameIndexed(
 		OutError = TEXT("MaskBaseMaterial is not assigned");
 		return false;
 	}
+	UMaterialInterface* MaskTargetMaterial = LoadObject<UMaterialInterface>(
+		nullptr,
+		TEXT("/Game/SyntheticWorkbench/Materials/MI_InstanceIdWhite.MI_InstanceIdWhite"));
+	UMaterialInterface* MaskOccluderMaterial = LoadObject<UMaterialInterface>(
+		nullptr,
+		TEXT("/Game/SyntheticWorkbench/Materials/MI_InstanceIdBlack.MI_InstanceIdBlack"));
+	if (!MaskTargetMaterial || !MaskOccluderMaterial)
+	{
+		OutError = TEXT("Compiled target/occluder mask material instances are missing");
+		return false;
+	}
 	if (CaptureObjects.IsEmpty())
 	{
 		OutError = TEXT("CaptureObjects is empty");
+		return false;
+	}
+	TSet<int32> RegisteredInstanceIds;
+	int32 ActiveObjectCount = 0;
+	for (const FSWCaptureObject& Entry : CaptureObjects)
+	{
+		if (!IsValid(Entry.Actor) || Entry.ClassId <= 0 || Entry.ClassName.IsEmpty()
+			|| Entry.InstanceId <= 0 || Entry.InstanceId > 0xFFFFFF)
+		{
+			OutError = TEXT("Every capture object needs a valid actor, positive class ID, class name, and 24-bit instance ID");
+			return false;
+		}
+		if (RegisteredInstanceIds.Contains(Entry.InstanceId))
+		{
+			OutError = FString::Printf(TEXT("Duplicate instance ID %d in CaptureObjects"), Entry.InstanceId);
+			return false;
+		}
+		RegisteredInstanceIds.Add(Entry.InstanceId);
+		ActiveObjectCount += Entry.Actor->IsHidden() ? 0 : 1;
+	}
+	if (ActiveObjectCount == 0)
+	{
+		OutError = TEXT("CaptureObjects contains no visible actors");
 		return false;
 	}
 	if (!EnsureRenderTargets(OutError))
@@ -843,6 +953,10 @@ bool ASWCaptureRig::CaptureFrameIndexed(
 	// recorded pass. This avoids silently saving a grey proxy or a missing cold-load mesh.
 	for (const FSWCaptureObject& Entry : CaptureObjects)
 	{
+		if (Entry.Actor->IsHidden())
+		{
+			continue;
+		}
 		TArray<UMeshComponent*> Components;
 		Entry.Actor->GetComponents<UMeshComponent>(Components);
 		for (UMeshComponent* Component : Components)
@@ -889,32 +1003,67 @@ bool ASWCaptureRig::CaptureFrameIndexed(
 
 	for (const FSWCaptureObject& Entry : CaptureObjects)
 	{
-		if (!IsValid(Entry.Actor) || Entry.InstanceId <= 0 || Entry.InstanceId > 0xFFFFFF)
+		if (Entry.Actor->IsHidden())
 		{
-			OutError = TEXT("Every capture object needs a valid actor and instance ID in [1, 16777215]");
-			return false;
+			continue;
 		}
 		MaskCapture->ShowOnlyActors.Reset();
-		MaskCapture->ShowOnlyActors.Add(Entry.Actor);
-		TArray<FMaterialRestoreEntry> RestoreEntries;
-		TArray<UMeshComponent*> Components;
-		Entry.Actor->GetComponents<UMeshComponent>(Components);
-		for (UMeshComponent* Component : Components)
+		for (const FSWCaptureObject& VisibleEntry : CaptureObjects)
 		{
-			FMaterialRestoreEntry& Restore = RestoreEntries.AddDefaulted_GetRef();
-			Restore.Component = Component;
-			UMaterialInstanceDynamic* MaskMaterial = UMaterialInstanceDynamic::Create(MaskBaseMaterial, this);
-			MaskMaterial->SetVectorParameterValue(TEXT("InstanceColor"), FLinearColor::White);
-			for (int32 MaterialIndex = 0; MaterialIndex < Component->GetNumMaterials(); ++MaterialIndex)
+			if (!VisibleEntry.Actor->IsHidden())
 			{
-				Restore.Materials.Add(Component->GetMaterial(MaterialIndex));
-				Component->SetMaterial(MaterialIndex, MaskMaterial);
+				MaskCapture->ShowOnlyActors.Add(VisibleEntry.Actor);
+			}
+		}
+		TArray<FMaterialRestoreEntry> RestoreEntries;
+		for (const FSWCaptureObject& VisibleEntry : CaptureObjects)
+		{
+			if (VisibleEntry.Actor->IsHidden())
+			{
+				continue;
+			}
+			TArray<UMeshComponent*> Components;
+			VisibleEntry.Actor->GetComponents<UMeshComponent>(Components);
+			for (UMeshComponent* Component : Components)
+			{
+				FMaterialRestoreEntry& Restore = RestoreEntries.AddDefaulted_GetRef();
+				Restore.Component = Component;
+				UMaterialInterface* MaskMaterial =
+					VisibleEntry.InstanceId == Entry.InstanceId ? MaskTargetMaterial : MaskOccluderMaterial;
+				for (int32 MaterialIndex = 0; MaterialIndex < Component->GetNumMaterials(); ++MaterialIndex)
+				{
+					Restore.Materials.Add(Component->GetMaterial(MaterialIndex));
+					Component->SetMaterial(MaterialIndex, MaskMaterial);
+				}
+				Component->MarkRenderStateDirty();
 			}
 		}
 
+		// Publish every target/occluder material proxy before enqueuing this pass.
+		// A post-capture flush alone waits for the GPU, but does not guarantee that
+		// deferred component proxy recreation preceded the scene-capture command.
+		FlushRenderingCommands();
+		MaskCapture->bCameraCutThisFrame = true;
 		MaskCapture->CaptureScene();
+		// CaptureScene only enqueues render-thread work. Keep this pass's material
+		// assignments alive until the target has actually been rendered; otherwise
+		// a later pass can overwrite the state before GPU readback and every object
+		// mask collapses to the final instance in the loop.
+		FlushRenderingCommands();
 		FImage ObjectMask;
-		if (!FImageUtils::GetRenderTargetImage(MaskTarget, ObjectMask))
+		const bool bReadbackSucceeded = FImageUtils::GetRenderTargetImage(MaskTarget, ObjectMask);
+		for (const FMaterialRestoreEntry& Restore : RestoreEntries)
+		{
+			if (!Restore.Component)
+			{
+				continue;
+			}
+			for (int32 MaterialIndex = 0; MaterialIndex < Restore.Materials.Num(); ++MaterialIndex)
+			{
+				Restore.Component->SetMaterial(MaterialIndex, Restore.Materials[MaterialIndex]);
+			}
+		}
+		if (!bReadbackSucceeded)
 		{
 			OutError = FString::Printf(TEXT("Mask readback failed for instance %d"), Entry.InstanceId);
 			return false;
@@ -930,23 +1079,15 @@ bool ASWCaptureRig::CaptureFrameIndexed(
 		for (int64 PixelIndex = 0; PixelIndex < SourcePixels.Num(); ++PixelIndex)
 		{
 			const FColor& Source = SourcePixels[PixelIndex];
-			if (FMath::Max3(Source.R, Source.G, Source.B) > 8)
+			// The target is authored as white and depth occluders as black. Require a
+			// true white response so tiny LDR/render-proxy residuals cannot relabel an
+			// occluder as the current instance.
+			if (FMath::Max3(Source.R, Source.G, Source.B) > 127)
 			{
 				DestinationPixels[PixelIndex] = IdColor;
 			}
 		}
 
-		for (const FMaterialRestoreEntry& Restore : RestoreEntries)
-		{
-			if (!Restore.Component)
-			{
-				continue;
-			}
-			for (int32 MaterialIndex = 0; MaterialIndex < Restore.Materials.Num(); ++MaterialIndex)
-			{
-				Restore.Component->SetMaterial(MaterialIndex, Restore.Materials[MaterialIndex]);
-			}
-		}
 	}
 
 	if (!FImageUtils::SaveImageByExtension(*MaskFilename, CompositeMask, 0))
@@ -1024,14 +1165,17 @@ bool ASWCaptureRig::WriteMetadata(
 	for (int32 ObjectIndex = 0; ObjectIndex < CaptureObjects.Num(); ++ObjectIndex)
 	{
 		const FSWCaptureObject& Entry = CaptureObjects[ObjectIndex];
-		const bool bUseBatchSample = Sample && CaptureObjects.Num() == 1 && ObjectIndex == 0;
+		if (!IsValid(Entry.Actor) || Entry.Actor->IsHidden())
+		{
+			continue;
+		}
 		TSharedRef<FJsonObject> Object = MakeShared<FJsonObject>();
 		Object->SetNumberField(TEXT("class_id"), Entry.ClassId);
 		Object->SetNumberField(TEXT("instance_id"), Entry.InstanceId);
 		Object->SetStringField(TEXT("class_name"), Entry.ClassName);
 		Object->SetStringField(TEXT("actor_name"), Entry.Actor->GetName());
-		Object->SetArrayField(TEXT("location_cm"), VectorToJson(bUseBatchSample ? Sample->ObjectLocation : Entry.Actor->GetActorLocation()));
-		Object->SetArrayField(TEXT("rotation_pitch_yaw_roll_degrees"), RotatorToJson(bUseBatchSample ? Sample->ObjectRotation : Entry.Actor->GetActorRotation()));
+		Object->SetArrayField(TEXT("location_cm"), VectorToJson(Entry.Actor->GetActorLocation()));
+		Object->SetArrayField(TEXT("rotation_pitch_yaw_roll_degrees"), RotatorToJson(Entry.Actor->GetActorRotation()));
 		Object->SetArrayField(TEXT("scale"), VectorToJson(Entry.Actor->GetActorScale3D()));
 		Objects.Add(MakeShared<FJsonValueObject>(Object));
 	}
@@ -1049,6 +1193,22 @@ bool ASWCaptureRig::WriteMetadata(
 		ObjectSample->SetNumberField(TEXT("y_cm"), Sample->ObjectLocation.Y);
 		ObjectSample->SetNumberField(TEXT("yaw_degrees"), Sample->ObjectRotation.Yaw);
 		Randomization->SetObjectField(TEXT("object"), ObjectSample);
+
+		TArray<TSharedPtr<FJsonValue>> ObjectSamples;
+		for (const FSWCaptureObject& Entry : CaptureObjects)
+		{
+			if (!IsValid(Entry.Actor) || Entry.Actor->IsHidden())
+			{
+				continue;
+			}
+			TSharedRef<FJsonObject> ActiveObject = MakeShared<FJsonObject>();
+			ActiveObject->SetNumberField(TEXT("class_id"), Entry.ClassId);
+			ActiveObject->SetNumberField(TEXT("instance_id"), Entry.InstanceId);
+			ActiveObject->SetArrayField(TEXT("location_cm"), VectorToJson(Entry.Actor->GetActorLocation()));
+			ActiveObject->SetArrayField(TEXT("rotation_pitch_yaw_roll_degrees"), RotatorToJson(Entry.Actor->GetActorRotation()));
+			ObjectSamples.Add(MakeShared<FJsonValueObject>(ActiveObject));
+		}
+		Randomization->SetArrayField(TEXT("objects"), ObjectSamples);
 
 		TSharedRef<FJsonObject> CameraSample = MakeShared<FJsonObject>();
 		CameraSample->SetNumberField(TEXT("azimuth_degrees"), Sample->CameraAzimuthDegrees);

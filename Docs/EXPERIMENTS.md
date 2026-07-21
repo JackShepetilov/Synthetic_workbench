@@ -205,3 +205,31 @@ The no-AA reference preserved texture detail but produced visibly poor geometric
 - Generation timing: run 7 = 1,396.471 ms total / 139.647 ms mean; run 8 = 1,392.636 ms total / 139.264 ms mean.
 - Three representative overlays were visually inspected. The box is textured and sharp, the visible-pixel boxes align, and lighting has one readable shadow without a competing fill shadow.
 - Five Python regression tests passed; Python bytecode compilation and `git diff --check` passed.
+
+## E-008 — Five-class multi-object COCO vertical slice
+
+**Date:** 2026-07-21
+**Status:** Completed
+
+### Implementation
+
+- Downloaded the official YCB `google_16k` model archives for `004_sugar_box`, `005_tomato_soup_can`, `006_mustard_bottle`, and `035_power_drill`; recorded archive SHA-256 values in the import manifest.
+- Reused the accepted Blender normalizer, then imported FBX/material/texture assets idempotently through the active Unreal Editor.
+- Extended the capture registry to five stable classes. Each frame deterministically activates three classes and records the active transforms and placement policy.
+- Added occlusion-aware per-target silhouette rendering, schema-2 run validation, and COCO export with visible mask boxes and areas.
+
+### Rejected attempts and diagnosis
+
+- The first multi-object compositor wrote every silhouette with the final instance ID. GPU flushing did not change that semantic result.
+- A high foreground threshold then produced empty masks, proving the per-pass dynamic material parameter remained at the parent material's low red default.
+- Saved white/black material instances initially also inherited the parent because their override checkbox was disabled. Enabling the parameter override through `MaterialInstanceTools` produced correct three-ID masks without another C++ change.
+- The original 2% black-clipping rejection was invalid for the black rubber body of the power drill and one dark sugar-box face. Visual evidence plus high median/p99 luminance proved exposure was valid; validation now rejects near-total darkness rather than natural black texture content.
+
+### Accepted evidence
+
+- `run_0014` and `run_0015`: 10/10 frames valid, three objects per frame, observed classes `[1,2,3,4,5]`.
+- Deterministic comparison: metadata, RGB, and mask are byte-identical for all ten corresponding frames; zero mismatches.
+- `run_0014` timing: 1,221.599 ms total, 122.160 ms mean, 85.525 ms minimum, 266.979 ms maximum.
+- COCO export: 10 images, 30 annotations, 5 categories for each run.
+- Representative overlays for frames 0 and 2 were visually inspected; boxes tightly follow visible cracker/sugar/soup and drill/mustard/soup masks.
+- Eight Python tests pass.

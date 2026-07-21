@@ -70,6 +70,13 @@ def validate_run(run_directory: Path, write_outputs: bool = True) -> dict:
     frame_count = int(manifest["frame_count"])
     base_seed = int(manifest["base_seed"])
     config = manifest["randomization_config"]
+    manifest_schema_version = int(manifest.get("schema_version", 1))
+    class_catalog = manifest.get("class_catalog", [])
+    catalog_by_id = {int(category["id"]): str(category["name"]) for category in class_catalog}
+    if manifest_schema_version >= 2 and (
+        not catalog_by_id or len(catalog_by_id) != len(class_catalog)
+    ):
+        raise ValueError("manifest class_catalog must be non-empty with unique class IDs")
     manifest_frames = manifest.get("frames", [])
     if frame_count < 1 or len(manifest_frames) != frame_count:
         raise ValueError(
@@ -95,7 +102,10 @@ def validate_run(run_directory: Path, write_outputs: bool = True) -> dict:
 
     validation_results = []
     generation_times_ms = []
+    observed_class_ids: set[int] = set()
+    instance_to_class: dict[int, int] = {}
     minimum_visible_pixels = int(config["minimum_visible_pixels"])
+    expected_active_objects = int(config.get("active_objects_per_frame", 1))
     for frame_index, (frame_key, metadata_path, manifest_frame) in enumerate(
         zip(expected_keys, metadata_files, manifest_frames, strict=True)
     ):
@@ -118,6 +128,27 @@ def validate_run(run_directory: Path, write_outputs: bool = True) -> dict:
             raise ValueError(f"{frame_key} randomization identity is inconsistent")
         validate_sample_bounds(metadata, config)
 
+        objects = metadata.get("objects", [])
+        if len(objects) != expected_active_objects:
+            raise ValueError(
+                f"{frame_key} has {len(objects)} active objects; expected {expected_active_objects}"
+            )
+        randomized_objects = randomization.get("objects", [])
+        if manifest_schema_version >= 2 and len(randomized_objects) != len(objects):
+            raise ValueError(f"{frame_key} randomization.objects disagrees with metadata objects")
+        for obj in objects:
+            class_id = int(obj["class_id"])
+            instance_id = int(obj["instance_id"])
+            class_name = str(obj["class_name"])
+            if manifest_schema_version >= 2 and catalog_by_id.get(class_id) != class_name:
+                raise ValueError(
+                    f"{frame_key} class {class_id}/{class_name!r} disagrees with class_catalog"
+                )
+            previous_class = instance_to_class.setdefault(instance_id, class_id)
+            if previous_class != class_id:
+                raise ValueError(f"instance {instance_id} changes class across frames")
+            observed_class_ids.add(class_id)
+
         if int(manifest_frame["frame_index"]) != frame_index:
             raise ValueError(f"{frame_key} manifest frame_index is inconsistent")
         if int(manifest_frame["frame_seed"]) != expected_seed:
@@ -137,12 +168,18 @@ def validate_run(run_directory: Path, write_outputs: bool = True) -> dict:
                 )
         validation_results.append(frame_result)
 
+    missing_classes = sorted(set(catalog_by_id) - observed_class_ids)
+    if missing_classes:
+        raise ValueError(f"run never makes catalog classes visible in metadata: {missing_classes}")
+
     result = {
         "valid": True,
         "run_directory": str(run_directory),
         "base_seed": base_seed,
         "frame_count": frame_count,
         "frame_keys": expected_keys,
+        "class_catalog": class_catalog,
+        "observed_class_ids": sorted(observed_class_ids),
         "generation_time_ms": {
             "total": round(sum(generation_times_ms), 3),
             "mean": round(sum(generation_times_ms) / len(generation_times_ms), 3),

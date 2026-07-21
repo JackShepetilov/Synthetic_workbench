@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "license": "CC BY 4.0",
+  "source_page": "https://www.ycbbenchmarks.com/object-models/",
+  "objects": [
+    {
+      "class_id": 1,
+      "ycb_id": "003_cracker_box",
+      "class_name": "003_cracker_box",
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/003_cracker_box_google_16k.tgz",
+      "archive_bytes": 11434893,
+      "archive_sha256": "0F084B0212274700D416384B9BC290521257D2B15AB66F68768A6A22806226B6",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/003_CrackerBox_FBX/SM_003_CrackerBox",
+      "expected_size_cm": [7.180001, 16.403601, 21.343700]
+    },
+    {
+      "class_id": 2,
+      "ycb_id": "004_sugar_box",
+      "class_name": "004_sugar_box",
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/004_sugar_box_google_16k.tgz",
+      "archive_bytes": 12636314,
+      "archive_sha256": "38E5820B942E7DB501BA105CFB42BA8B470F27540DBAB95324105A52DE8617C6",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/004_SugarBox_FBX/SM_004_SugarBox",
+      "expected_size_cm": [4.949600, 9.416200, 17.601500]
+    },
+    {
+      "class_id": 3,
+      "ycb_id": "005_tomato_soup_can",
+      "class_name": "005_tomato_soup_can",
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/005_tomato_soup_can_google_16k.tgz",
+      "archive_bytes": 10606298,
+      "archive_sha256": "264F28559475E8E548B20420A7B6DB944B4B27471039A73733D2C08A4BA2CC3D",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/005_TomatoSoupCan_FBX/SM_005_TomatoSoupCan",
+      "expected_size_cm": [6.791100, 6.774300, 10.185500]
+    },
+    {
+      "class_id": 4,
+      "ycb_id": "006_mustard_bottle",
+      "class_name": "006_mustard_bottle",
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/006_mustard_bottle_google_16k.tgz",
+      "archive_bytes": 10703139,
+      "archive_sha256": "992621F78A4FA6267DA71418E530CD547BD066775DA0242E578DDFB561D7CB5D",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/006_MustardBottle_FBX/SM_006_MustardBottle",
+      "expected_size_cm": [9.719800, 6.662101, 19.130100]
+    },
+    {
+      "class_id": 5,
+      "ycb_id": "035_power_drill",
+      "class_name": "035_power_drill",
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/035_power_drill_google_16k.tgz",
+      "archive_bytes": 7352747,
+      "archive_sha256": "23D00071CAB2161B99F21D8D317C516977E32F1F893E37D8BC4EDC71A3FFE02C",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/035_PowerDrill_FBX/SM_035_PowerDrill",
+      "expected_size_cm": [18.420702, 18.751499, 5.729300]
+    }
+  ]
+}

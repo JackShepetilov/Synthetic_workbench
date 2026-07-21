@@ -171,3 +171,27 @@ The seed correctly reproduced object/camera/light samples and masks, yet RGB dif
 ### Exercise
 
 Change only `camera_distance_max_cm` from 78 to 82 and run two ten-frame batches with the same base seed. First predict which frame hashes must still agree across the pair and which hashes must differ from the accepted run. Verify the prediction, then restore 78; do not change the seed function.
+
+## 2026-07-21 — Milestone 3 multi-object COCO slice completed
+
+### Three files/functions to understand
+
+1. `ASWCaptureRig::CaptureFrameIndexed` renders synchronized RGB plus one depth-aware binary silhouette per active object, then composes exact IDs after readback.
+2. `validate_run` in `run_validation.py` enforces schema-2 class catalog, frame order, active-object count, class/instance consistency, coverage, and deterministic source hashes.
+3. `build_coco_document` in `coco_export.py` converts visible ID support into COCO images/categories/annotations without using mesh-projected bounds.
+
+### Central invariant
+
+For every frame, the nonzero mask IDs equal the active metadata instances; each ID owns only its visible, depth-tested pixels. COCO bbox and area are deterministic functions of those pixels, and stable class IDs come from the versioned registry rather than actor enumeration order.
+
+### Configuration entry point
+
+`Config/SyntheticWorkbench/ycb_objects.json` owns source/model identity and stable IDs. `SW_M1_CaptureRig` in `/Game/SyntheticWorkbench/Levels/L_M1_Capture` owns the live actor registry and batch seed/count. `BatchBaseSeed=12345` and ten frames reproduce the accepted smoke series.
+
+### Failure mode: a correct-looking silhouette can carry the wrong instance identity
+
+The first multi-object mask visibly contained three shapes, but every pixel decoded as the last ID. The render loop had not proven that target/occluder material state reached the shader. Saved material instances with explicit enabled overrides made target white and occluders black while retaining depth, after which exact IDs were composed on the CPU. The lesson is to inspect decoded unique IDs, not just the visible silhouette.
+
+### Exercise
+
+Temporarily move the mustard bottle so it occludes part of the soup can in one fixed frame. Predict which COCO fields change for the soup can (`bbox`, `area`, or both), run capture and validation, and explain why the occluder's pixels must not appear under the soup-can ID. Restore the level afterward.
