@@ -48,11 +48,11 @@ The UE 5.8 Interchange OBJ import preserved source coordinate values as centimet
 
 Render one unlit, non-antialiased white silhouette per registered object, threshold that readback, and CPU-compose the object's 24-bit integer ID into the final PNG. A direct colour render produced grey edge/interior values because the render path still transformed the requested low byte value. CPU composition makes the stored mask an exact data product: every pixel is either background ID 0 or a registry ID. The cost is one mask capture per object; this is acceptable for the small MVP and must be profiled before scaling object counts.
 
-## D-009 — Fixed native-resolution spatial RGB baseline
+## D-009 — Fixed native-resolution RGB baseline
 
 **Status:** Accepted — 2026-07-21
 
-The narrow-rendering baseline uses manual exposure, native target resolution, spatial FXAA, and no temporal accumulation, motion blur, depth of field, bloom, or lens flare. Do not inherit Editor scalability or auto exposure. Temporal or optical degradation belongs in explicit domain-randomization parameters, not in the reference renderer.
+The narrow-rendering baseline uses manual exposure, native target resolution, no anti-aliasing, and no temporal accumulation, motion blur, depth of field, bloom, or lens flare. The initial FXAA choice was rejected after A/B inspection: it reduced measured object sharpness from 4355 to 2419 at the same pose. Do not inherit Editor scalability or auto exposure. Anti-aliasing and optical degradation belong in explicit domain-randomization variants, not in the sharp reference renderer.
 
 ## D-010 — Treat material and streaming readiness as capture preconditions
 

@@ -6,20 +6,21 @@ Milestone 1 plus its RGB-quality correction are complete and evidence-backed. Th
 
 Only `003_cracker_box` has been imported, as intended by the spike. Direct OBJ import was rejected because Unreal interpreted metre coordinates as centimetres. The accepted asset comes from the versioned Blender normalizer and has Unreal bounds `7.180001 × 16.403601 × 21.343700 cm`, bottom-centre pivot, texture/material, and coherent UV0.
 
-The level `/Game/SyntheticWorkbench/Levels/L_M1_Capture` contains the accepted object, tabletop, fixed neutral lighting, and `SW_M1_CaptureRig`. The C++ rig emits synchronized RGB, exact instance-ID mask, and metadata. RGB now uses manual exposure, native-resolution spatial FXAA, no temporal/cinematic blur, and an explicit shader/texture readiness barrier. External Python validates the bundle, computes a visible-pixel bbox, measures ROI photometric quality, and writes annotations plus overlay.
+The level `/Game/SyntheticWorkbench/Levels/L_M1_Capture` contains the accepted object, tabletop, fixed neutral lighting, and `SW_M1_CaptureRig`. The C++ rig emits synchronized RGB, exact instance-ID mask, and metadata. RGB now uses manual exposure, native resolution with anti-aliasing disabled, no temporal/cinematic blur, and an explicit shader/texture readiness barrier. External Python validates the bundle, computes a visible-pixel bbox, measures ROI photometric quality, and writes annotations plus overlay.
 
 ## Accepted M1 evidence
 
 - Build passed after the final C++ mask-compositor change.
 - Seed 12345 produced a 640×480 RGB/mask/JSON bundle.
 - Mask RGB values are exactly background `[0,0,0]` and instance 1 `[1,0,0]`.
-- Validator passed: bbox `[284,178,72,123]`, 7,571 visible pixels, IDs `[0,1]`.
+- Blur-corrected validator passed: bbox `[264,146,115,190]`, 18,383 visible pixels, IDs `[0,1]`.
 - Two separate captures with the same seed produced matching RGB, mask, and JSON SHA-256 hashes.
 - Unit test passed; RGB, overlay, mesh/UV evidence, and VibeUE viewport capture were visually inspected.
 - Generated evidence lives under ignored `Saved/SyntheticWorkbench/`.
 - Corrected cold-first RGB: 0% white/black clipping, p50 171.243, p99 224.643, Laplacian variance 2419.12, boundary contrast 42.133.
 - Cold-first and immediate repeat bundles match byte-for-byte. Cold-first cost was 1.93 s; warm repeat was 46.6 ms.
 - Validator now rejects the old overexposed image and grey fallback material automatically.
+- Live lens inspection proves focus is disabled (`depth_of_field_enabled=false`), and the level contains no Camera or PostProcess actor. An A/B identified FXAA and low projected object resolution—not focal distance—as the softening sources; RGB capture now disables AA and uses the closer accepted camera pose.
 
 ## Important files
 

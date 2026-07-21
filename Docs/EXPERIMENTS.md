@@ -117,3 +117,23 @@ The first accepted RGB used auto exposure and TSR at 71% screen percentage. It l
 ### Interpretation
 
 Geometric correctness and photometric usefulness require separate validation. Exact masks protect annotations, while ROI clipping, texture sharpness, and mask-boundary contrast protect the ML input. Current thresholds are deliberately conservative for the single textured object and must become scale/class-aware before all five objects are accepted.
+
+## E-004 — RGB blur diagnosis
+
+**Date:** 2026-07-21  
+**Status:** Completed
+
+### Diagnosis
+
+- The imported texture is 4096×4096, has LOD bias 0, no maximum-size clamp, and valid UVs; source texture resolution was not the bottleneck.
+- The live `RgbCapture` has depth of field explicitly disabled. Its inspected post-process state reports `override_depth_of_field_enabled=True`, `depth_of_field_enabled=False`, focal distance 0, depth-of-field scale 0, post-process blend weight 0, and no Camera or PostProcess actor in the level.
+- At the same pose, disabling FXAA increased interior Laplacian variance from `2419.12` to `4355`, proving that the spatial AA pass was the primary avoidable softening stage.
+- The original object occupied only `72×123` pixels. Moving the capture rig closer increased visible support to `115×190` pixels; fine package text remains bounded by the required 640×480 output resolution.
+
+### Accepted result
+
+- RGB capture uses native 640×480 rendering with anti-aliasing, temporal accumulation, depth of field, motion blur, bloom, and lens flares disabled.
+- Camera pose is `(42, -55, 34) cm`, aimed at `(0, 0, 10) cm`, with 60-degree horizontal FOV.
+- Validator passed with bbox `[264,146,115,190]`, 18,383 visible pixels, zero white/black clipping, interior Laplacian variance `1898.029`, and mask-boundary contrast `42.277`.
+- An immediate repeat with seed 12345 matched SHA-256 for RGB, mask, and metadata; both Python validation regression tests passed.
+- Final RGB and overlay are stored locally under `Saved/SyntheticWorkbench/BlurFix/final_noaa_nofocus/`.

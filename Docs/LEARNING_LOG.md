@@ -56,7 +56,7 @@ Add a second cube actor behind the cracker box with `instance_id=2` and a distin
 
 ### Three files/functions to understand
 
-1. `ASWCaptureRig::ASWCaptureRig` defines the reference camera policy: manual exposure, native resolution, spatial FXAA, and disabled temporal/cinematic effects.
+1. `ASWCaptureRig::ASWCaptureRig` defines the reference camera policy: manual exposure, native resolution, no anti-aliasing, and disabled temporal/cinematic effects.
 2. `ASWCaptureRig::CaptureFrame` makes material shader completion and texture residency explicit preconditions before it records RGB.
 3. `rgb_quality_metrics` measures clipping, luminance, interior Laplacian variance, and RGB/mask boundary contrast only on the visible object support.
 
@@ -75,3 +75,27 @@ Immediately after loading the level, the mask rendered correctly while RGB first
 ### Exercise
 
 Temporarily remove `EnsureIsComplete`, restart the Editor, and predict the sequence of boundary contrast and Laplacian variance across the first three captures. Do not commit the change; use it to explain why a warm-up must be a declared pipeline stage rather than an arbitrary sleep.
+
+## 2026-07-21 — Blur diagnosis checkpoint
+
+### Three files/functions to understand
+
+1. `ASWCaptureRig::ASWCaptureRig` is the authoritative lens/render policy: both the depth-of-field show flag and the post-process DOF switch are disabled.
+2. `ASWCaptureRig::WriteMetadata` records that policy with every frame, so focus and AA state can be audited without opening Unreal.
+3. `rgb_quality_metrics` measures sharpness only inside the visible mask, preventing the high-contrast background from hiding a soft object.
+
+### Central invariant
+
+The captured RGB must contain no unrecorded image-forming effect: focus, exposure, AA, and blur policy are explicit, stable, and serialized beside the frame.
+
+### Configuration entry point
+
+The fixed lens policy is in the C++ rig constructor; camera pose and 60-degree FOV are inspectable on `SW_M1_CaptureRig` in `/Game/SyntheticWorkbench/Levels/L_M1_Capture`.
+
+### Failure mode: mistaking insufficient pixels for optical defocus
+
+At `72×123` object pixels, small printed letters cannot be reconstructed regardless of texture source resolution. DOF inspection proved focus was off; an FXAA A/B isolated avoidable filtering, and increasing projected object size addressed the sampling limit.
+
+### Exercise
+
+Capture the same frozen scene at three camera distances and plot text-ROI sharpness against bbox height. Keep all render settings unchanged so projected pixel support is the only independent variable.

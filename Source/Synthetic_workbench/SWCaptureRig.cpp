@@ -48,7 +48,7 @@ ASWCaptureRig::ASWCaptureRig()
 	RgbCapture->bIgnoreScreenPercentage = true;
 	RgbCapture->bAlwaysPersistRenderingState = false;
 	RgbCapture->LODDistanceFactor = 1.0f;
-	RgbCapture->ShowFlags.SetAntiAliasing(true);
+	RgbCapture->ShowFlags.SetAntiAliasing(false);
 	RgbCapture->ShowFlags.SetTemporalAA(false);
 	RgbCapture->ShowFlags.SetEyeAdaptation(false);
 	RgbCapture->ShowFlags.SetMotionBlur(false);
@@ -315,7 +315,7 @@ bool ASWCaptureRig::WriteMetadata(int32 Seed, const FString& Filename, FString& 
 
 	TSharedRef<FJsonObject> Rendering = MakeShared<FJsonObject>();
 	Rendering->SetStringField(TEXT("capture_source"), TEXT("FinalColorLDR"));
-	Rendering->SetStringField(TEXT("antialiasing"), TEXT("FXAA_spatial"));
+	Rendering->SetStringField(TEXT("antialiasing"), TEXT("none_native"));
 	Rendering->SetBoolField(TEXT("native_target_resolution"), true);
 	Rendering->SetBoolField(TEXT("temporal_accumulation"), false);
 	Rendering->SetStringField(TEXT("exposure_mode"), TEXT("manual"));
