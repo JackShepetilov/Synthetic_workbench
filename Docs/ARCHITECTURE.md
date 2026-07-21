@@ -1,0 +1,74 @@
+# Architecture
+
+## Data flow
+
+```text
+explicit seed + config
+        |
+        v
+UE deterministic scene controller
+        |
+        +--> object registry: class_id, instance_id, asset identity
+        +--> sampled scene/camera/light/object parameters
+        |
+        v
+synchronized capture rig at one settled frame
+        |
+        +--> RGB render target ----------> frame_NNNNNN_rgb.png
+        +--> ID render target -----------> frame_NNNNNN_mask.png
+        +--> camera + scene snapshot ----> frame_NNNNNN.json
+                                              |
+                                              v
+external Python validator + mask-to-box
+        |
+        +--> visible bbox + pixel counts
+        +--> diagnostic overlay
+        +--> later: COCO dataset
+```
+
+## Responsibility boundaries
+
+### Unreal C++
+
+- Stable runtime data types and object registry
+- Explicit seed ownership and deterministic scene state
+- Capture coordination and frame metadata
+- Render-target readback/export when editor scripting is not sufficiently reliable
+- Per-object silhouette readback and exact 24-bit ID composition; rendered colour is never trusted as stored annotation data
+
+### Unreal Python (editor-only)
+
+- Idempotent asset/level setup
+- Import spike automation
+- Batch orchestration and smoke-test entrypoint
+- Visual/editor verification helpers
+
+### External Python
+
+- Lossless mask decoding and visible-pixel bounding boxes
+- Pair/shape/ID/bounds/metadata validation
+- COCO export, training, evaluation, plots, and overlays
+
+### Blueprint/Data Assets
+
+- Inspectable configuration and visual debugging only
+- No hidden core dataset or annotation logic
+
+## Milestone 1 contract
+
+For a frame key `F`, the RGB, mask, and JSON must all describe the same frozen world state. The mask stores exact integer instance IDs; background is ID 0. A visible box is computed from pixels for a single instance as:
+
+```text
+x_min = min(x where mask[y,x] == instance_id)
+y_min = min(y where mask[y,x] == instance_id)
+x_max = max(x where mask[y,x] == instance_id)
+y_max = max(y where mask[y,x] == instance_id)
+COCO width  = x_max - x_min + 1
+COCO height = y_max - y_min + 1
+```
+
+Inclusive pixel extrema avoid the one-pixel error common when converting a discrete mask to COCO's `[x, y, width, height]` representation.
+
+## Central invariant
+
+One explicit seed and one frame key produce a mutually consistent RGB image, lossless instance mask, metadata snapshot, and all derived annotations. Derived annotations never become a second source of truth.

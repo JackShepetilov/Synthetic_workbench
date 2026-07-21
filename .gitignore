@@ -1,0 +1,50 @@
+# Unreal generated directories
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+*.VC.db
+*.opensdf
+*.sdf
+*.sln
+*.slnx
+*.suo
+*.xcodeproj
+*.xcworkspace
+
+# Plugin build products (plugin source and content remain versioned)
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
+
+# VibeUE is a separately managed nested repository copied into this workspace.
+# Do not accidentally vendor its 350+ MB tree into the portfolio repository.
+/Plugins/VibeUE/
+
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Generated synthetic/real datasets and ML artifacts
+Data/
+Datasets/
+Generated/
+Outputs/
+Runs/
+Checkpoints/
+Models/
+*.ckpt
+*.pth
+*.pt
+*.onnx
+wandb/
+
+# Local IDE/OS files
+.idea/
+.DS_Store
+Thumbs.db

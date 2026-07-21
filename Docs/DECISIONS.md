@@ -1,0 +1,49 @@
+# Decision Log
+
+## D-001 — YCB for paired synthetic and real evidence
+
+**Status:** Accepted — 2026-07-21
+
+Use YCB models for simulation and independent YCB-Video frames for real evaluation. This keeps object identity aligned while preserving a genuine render-to-camera domain gap.
+
+## D-002 — One-object import spike before batch import
+
+**Status:** Accepted — 2026-07-21
+
+Test `003_cracker_box/google_16k/textured.obj` first. Direct OBJ import is accepted only with evidence for material/texture, UVs, normals, pivot, orientation, and physical bounding-box size. Otherwise use a scripted Blender-to-FBX normalization path.
+
+## D-003 — Masks are annotation source of truth
+
+**Status:** Accepted — 2026-07-21
+
+Compute detection boxes from visible instance-mask pixels, not projected mesh bounds. This naturally reflects occlusion and image clipping and keeps COCO annotations auditable.
+
+## D-004 — Separate editor automation from dataset analytics
+
+**Status:** Accepted — 2026-07-21
+
+Unreal Python handles editor setup/orchestration; external Python handles validation, conversion, ML, and analysis. Unreal Python is editor-only, while the data tooling must run independently and be easy to test.
+
+## D-005 — Prove one frame, then ten, then scale
+
+**Status:** Accepted — 2026-07-21
+
+Do not start bulk generation or training until a single synchronized frame passes automated validation and visual inspection, followed by a deterministic ten-frame smoke test.
+
+## D-006 — Explicit project-local MCP/VibeUE enablement
+
+**Status:** Accepted — 2026-07-21
+
+Declare `ModelContextProtocol`, `EditorToolset`, and the project-local `VibeUE` plugin explicitly in the `.uproject`. Keep the endpoint defaults (`/mcp`, port 8000, tool-search mode) in project config and launch the Editor with UE 5.8's `-ModelContextProtocolStartServer` flag from the required project build/relaunch script. The flag is explicit and reproducible even when an existing per-user Editor preferences file does not merge a new project default.
+
+## D-007 — Reject direct YCB OBJ import; normalize with Blender FBX
+
+**Status:** Accepted — 2026-07-21
+
+The UE 5.8 Interchange OBJ import preserved source coordinate values as centimetres, producing a mesh exactly 100× too small. Normalize YCB's metre/Z-up OBJ through a headless Blender 5.0 script, place the pivot at bottom-centre for deterministic tabletop placement, and export FBX with explicit unit/axis metadata. Keep the original archive and normalized outputs outside Git; version the normalizer.
+
+## D-008 — Compose exact instance IDs after silhouette readback
+
+**Status:** Accepted — 2026-07-21
+
+Render one unlit, non-antialiased white silhouette per registered object, threshold that readback, and CPU-compose the object's 24-bit integer ID into the final PNG. A direct colour render produced grey edge/interior values because the render path still transformed the requested low byte value. CPU composition makes the stored mask an exact data product: every pixel is either background ID 0 or a registry ID. The cost is one mask capture per object; this is acceptable for the small MVP and must be profiled before scaling object counts.

@@ -1,0 +1,53 @@
+# Learning Log
+
+## 2026-07-21 — Milestone 1 kickoff
+
+### What we are building
+
+A single-frame vertical slice that proves capture synchronization and annotation correctness before adding randomization or scale.
+
+### Data flow to be defended in an interview
+
+The seed creates scene parameters. Unreal freezes one scene state and emits RGB, an exact integer-ID mask, and metadata for the same frame key. External Python treats the mask as measured visibility, derives the box, renders an overlay, and validates the whole frame bundle.
+
+### Why this architecture
+
+- Synchronization is easier to test when capture is coordinated at one boundary.
+- Exact ID masks are machine-readable facts; overlays and boxes are disposable derived views.
+- Keeping conversion/validation outside Unreal makes failures reproducible without reopening the editor.
+
+### New concept: visible support versus geometric projection
+
+A projected mesh bounding box describes where the full 3D object could appear. A mask-derived box describes the support of the actually visible pixels after occlusion and clipping. Object detection ground truth should match the latter.
+
+### Success proof
+
+The same frame key and seed appear in all products; dimensions and IDs agree; the derived box is in bounds and tightly encloses the instance pixels; an overlay visually aligns; an automated validator exits successfully.
+
+### Exercise after completion
+
+Given a validated frame, change only the explicit seed and predict which metadata fields are allowed to change and which schema/identity fields must remain invariant. Then verify the prediction against the two JSON files.
+
+## 2026-07-21 — Milestone 1 completed
+
+### Three files/functions to understand
+
+1. `ASWCaptureRig::CaptureFrame` in `SWCaptureRig.cpp` is the synchronization boundary. It emits RGB, renders one silhouette per object, composes exact IDs, and only then writes the matching metadata.
+2. `validate_frame` in `frame_validation.py` enforces the frame contract and creates derived annotations/overlay without changing the source products.
+3. `visible_box` converts discrete visible mask support to COCO-style `[x,y,w,h]`; the `+1` on width and height is required because both extrema are included pixels.
+
+### Central invariant
+
+For one frame key, every nonzero decoded mask ID occurs exactly in the metadata registry, and every registered visible object has an in-bounds box derived only from pixels carrying its ID. RGB, mask, and metadata are immutable source products; overlay and annotations are reproducible derivatives.
+
+### Configuration entry point
+
+For M1, inspect `SW_M1_CaptureRig` in `/Game/SyntheticWorkbench/Levels/L_M1_Capture`: image size 640×480, horizontal FOV 60 degrees, mask base material, and the capture-object registry. The call boundary supplies explicit seed `12345` and output directory.
+
+### Failure mode: a visually plausible mask is not an ID mask
+
+The first material-colour render looked like a silhouette but contained grey values 30–35 instead of integer ID 1. Tonemapping/gamma/render-path transformations had changed data values. Disabling visual effects was not sufficient evidence. The accepted design renders only a binary silhouette and writes the integer bytes after readback, then proves the unique RGB set with the validator.
+
+### Exercise
+
+Add a second cube actor behind the cracker box with `instance_id=2` and a distinct `class_id`. Predict the allowed mask colours and how partial occlusion changes each mask-derived bbox. Keep the change local; the validator should pass without modifying its decoding logic.

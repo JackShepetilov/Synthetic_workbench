@@ -1,0 +1,88 @@
+# Experiment Log
+
+## E-000 — Environment baseline
+
+**Date:** 2026-07-21  
+**Status:** Completed inspection; no dataset experiment performed
+
+### Evidence
+
+- `Synthetic_workbench.uproject` exists with `EngineAssociation: 5.8` and a Runtime C++ module.
+- Blank generated C++ module files exist under `Source/Synthetic_workbench/`.
+- Unreal Editor process is running and the project log identifies UE 5.8 paths.
+- Project-local `Plugins/VibeUE/VibeUE.uplugin` exists and targets UE 5.8.
+- `.mcp.json` points to `http://127.0.0.1:8000/mcp`.
+- Port 8000 is not listening; the current log mounts Toolset Registry and Python but does not mount VibeUE or Model Context Protocol.
+- `Content/` contains no project assets at this baseline.
+- The workspace was not a Git repository at inspection time.
+
+### Interpretation
+
+The project itself already exists and does not need GUI creation. The immediate blocker to editor automation is enabling/starting the native Unreal MCP stack and VibeUE, not project creation.
+
+## E-000B — VibeUE build and MCP startup
+
+**Date:** 2026-07-21  
+**Status:** Completed
+
+### Evidence
+
+- Explicitly enabled `ModelContextProtocol`, `EditorToolset`, and `VibeUE` in the `.uproject`.
+- `Synthetic_workbenchEditor Win64 Development` build succeeded: 58/58 actions and `UnrealEditor-VibeUE.dll` linked.
+- Fresh Editor log mounts all three plugins, starts the VibeUE module, registers 84 skills, and reports 49 discoverable toolsets after Editor Tools initialization.
+- The first relaunch did not listen on port 8000 despite a project default for `bAutoStartServer`; the existing per-user config did not contain the new ModelContextProtocol section.
+
+### Response
+
+The required launch script now supplies `-ModelContextProtocolStartServer`. The relaunched Editor listened at `127.0.0.1:8000/mcp`; `execute_python_code`, discovery tools, and VibeUE toolsets were called successfully from that endpoint.
+
+## E-001 — `003_cracker_box` import spike
+
+**Status:** Completed; direct OBJ rejected and normalized FBX accepted
+
+### Source evidence
+
+- Official individual archive: `003_cracker_box_google_16k.tgz`, 11,434,893 bytes.
+- SHA-256: `0F084B0212274700D416384B9BC290521257D2B15AB66F68768A6A22806226B6`.
+- Source OBJ: 8,194 vertices and 16,384 faces; source bounds are 0.071800 × 0.164036 × 0.213437 metres.
+
+### Direct OBJ result
+
+- UE Interchange created one StaticMesh, one MaterialInstanceConstant, and one Texture2D.
+- The material instance's `DiffuseColorMap` references the imported `texture_map` asset.
+- UV0 contains 49,152 vertex instances / 16,384 triangles and lies 100% inside the unit square; the exported UV layout is visually coherent.
+- Unreal bounds are 0.071800 × 0.164036 × 0.213437 **centimetres**, exactly 100× too small.
+- Direct OBJ import is rejected.
+
+### Normalized FBX result
+
+- `Tools/Blender/normalize_ycb.py` imported metres explicitly, set a bottom-centre pivot, preserved one UV map/material, and exported an FBX with explicit units and axes.
+- Blender reported 8,194 vertices, 16,384 polygons, and dimensions 0.071800 × 0.164036 × 0.213437 metres.
+- Unreal reported bounds `7.180001 × 16.403601 × 21.343700 cm`, with minimum Z at 0 and one material slot.
+- VibeUE asset capture and exported UV layout were visually inspected: the object is upright and textured, with coherent UVs and no obvious inverted faces.
+- Evidence images are local under `Saved/SyntheticWorkbench/Evidence/`; source and normalized data remain ignored by Git.
+
+## E-002 — Milestone 1 single-frame vertical slice
+
+**Status:** Completed — 2026-07-21
+
+### Implementation
+
+- `ASWCaptureRig` coordinates 640×480 RGB, per-object silhouette captures, exact 24-bit ID composition, and metadata export for one frozen scene state.
+- The test scene contains the accepted FBX cracker box, tabletop, fixed camera, key/sky lighting, and a camera-side fill light at intensity 75.
+- External Python decodes IDs, derives inclusive `[x, y, width, height]` boxes from visible pixels, writes a diagnostic overlay/annotations file, and validates pairs, dimensions, registry IDs, visibility, and bounds.
+
+### Evidence
+
+- The capture implementation compiled successfully after the exact-ID compositor change (4/4 build actions).
+- Final bundle: `frame_000000_rgb.png`, `frame_000000_mask.png`, and `frame_000000.json`, all keyed to seed 12345 and size 640×480.
+- Mask pixel colours are exactly `[[0,0,0], [1,0,0]]`; decoded IDs are `[0,1]` with no mixed edge colours.
+- Validator passed. Instance 1 has 7,571 visible pixels and bbox `[284,178,72,123]`, fully inside the image.
+- Unit test for 24-bit decoding and inclusive bbox dimensions passed.
+- Two separate capture calls with seed 12345 produced identical SHA-256 hashes for RGB, mask, and metadata.
+- RGB lighting spike: fully clipped-pixel rates were 0.20% at intensity 75, 3.43% at 200, and 29.77% at 500. Intensity 75 was selected after visual inspection.
+- The final RGB, overlay, imported asset, UV layout, and a VibeUE viewport capture were visually inspected. Local evidence is under `Saved/SyntheticWorkbench/`.
+
+### Known limitation
+
+The M1 scene is deliberately fixed: the explicit seed is recorded and repeatable but does not yet sample scene parameters. Multi-frame seed-driven randomization and the ten-frame smoke test are the next milestone.
