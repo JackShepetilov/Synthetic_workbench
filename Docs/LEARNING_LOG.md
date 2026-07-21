@@ -123,3 +123,27 @@ TAA produced a visually good image, but identical capture calls generated differ
 ### Exercise
 
 Compare supersample factors 1 and 2 on ten fixed scenes. Report edge quality and generation time, then justify whether 2× remains worthwhile for bulk generation.
+
+## 2026-07-21 — Operator interface checkpoint
+
+### Three files/functions to understand
+
+1. The zero-argument `CallInEditor` functions in `SWCaptureRig.h` define the editor-facing commands that Unreal turns into Details-panel buttons.
+2. `ASWCaptureRig::ResolveOperatorOutputDirectory` allocates a new shot directory without changing the fixed single-frame key inside it.
+3. `ASWCaptureRig::SyncCaptureRigToEditorViewport` copies the active editor camera transform and FOV at the capture boundary; pilot mode is a composition aid, not a second camera state.
+
+### Central invariant
+
+The UI may start and report the pipeline, but it must not own a second implementation of capture, mask-to-box, or validation logic. An operator capture must also be append-only by default and must serialize the same camera state that the user composed in the active viewport.
+
+### Configuration entry point
+
+Select `SW_M1_CaptureRig` in `/Game/SyntheticWorkbench/Levels/L_M1_Capture`. Under **Synthetic Workbench > Operator**, leave `Create New Shot Directory` and `Use Editor Viewport For Capture` enabled. `Pilot Capture Rig` enters the view, `Capture + Validate` records it, and the read-only last-output/status fields identify the result.
+
+### Failure mode: a convenient button hides an unreproducible path
+
+The first UI version exposed a directory but reused it, so fixed `frame_000000` files were silently overwritten. The corrected resolver treats an existing directory as immutable and allocates its next numeric sibling. A separate camera failure is using a rig transform that differs from the viewport; synchronization now happens immediately before capture, and FOV is included.
+
+### Exercise
+
+Enter pilot mode, compose two noticeably different views, and press **Capture + Validate** after each. Verify that two different shot directories exist, then compare their metadata camera transforms and mask-derived boxes. Class ID, instance ID, image size, and rendering policy should remain invariant.

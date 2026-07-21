@@ -65,3 +65,21 @@ Before recording RGB, synchronously complete registered material shader maps, re
 **Status:** Accepted — 2026-07-21
 
 Render RGB at 1280×960 with engine AA disabled, then gamma-correct downsample with Unreal ImageCore's Cubic Mitchell filter to the required 640×480 output. Keep the instance mask at native 640×480 with no filtering. This removes the jagged/noisy no-AA shadow without introducing TAA history or ghosting. A TAA spike was visually acceptable but rejected because two identical capture calls produced different RGB hashes even after a camera-cut history reset.
+
+## D-012 — Thin Details-panel operator surface
+
+**Status:** Accepted — 2026-07-21
+
+Expose zero-argument `BlueprintCallable, CallInEditor` wrappers and operator fields directly on `ASWCaptureRig`. This gives the user a discoverable no-console workflow beside the actor while keeping capture, validation, and file contracts in their existing C++ and external Python owners. Defer an Editor Utility Widget until the workflow needs batch progress, preset management, or richer results browsing; building that now would add a second UI asset and more state without improving M1 correctness.
+
+## D-013 — Never overwrite an operator capture by default
+
+**Status:** Accepted — 2026-07-21
+
+Treat `Operator Output Directory` as the first candidate shot path. If it already exists, preserve it and allocate the first unused numeric sibling (`shot_001`, `shot_002`, ...). Keep an explicit opt-out toggle for controlled overwrite experiments, but default it on. The directory, rather than fixed `frame_000000`, is the unique unit for the current single-frame workflow.
+
+## D-014 — Active viewport is the interactive camera source
+
+**Status:** Accepted — 2026-07-21
+
+For interactive capture, copy location and rotation from `UUnrealEditorSubsystem` and horizontal FOV from `ULevelEditorSubsystem` immediately before rendering. `PilotLevelActor` provides live composition through the rig, but final synchronization is still repeated at the capture boundary. Editor-only dependencies are conditional on `Target.bBuildEditor`; the core `CaptureFrame` API remains independent of editor UI and available to automation.

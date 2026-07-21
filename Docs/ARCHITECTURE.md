@@ -56,6 +56,12 @@ external Python validator + mask-to-box
 - Inspectable configuration and visual debugging only
 - No hidden core dataset or annotation logic
 
+### Editor operator surface
+
+- `ASWCaptureRig` exposes a thin Details-panel interface through zero-argument `CallInEditor` wrappers.
+- The panel owns only operator inputs, append-only shot allocation, editor-viewport synchronization, action dispatch, and status display.
+- Both interactive buttons and future batch automation call the same C++ capture and external Python validation boundaries.
+
 ## Milestone 1 contract
 
 For a frame key `F`, the RGB, mask, and JSON must all describe the same frozen world state. The mask stores exact integer instance IDs; background is ID 0. A visible box is computed from pixels for a single instance as:

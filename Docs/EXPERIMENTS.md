@@ -2,7 +2,7 @@
 
 ## E-000 — Environment baseline
 
-**Date:** 2026-07-21  
+**Date:** 2026-07-21
 **Status:** Completed inspection; no dataset experiment performed
 
 ### Evidence
@@ -22,7 +22,7 @@ The project itself already exists and does not need GUI creation. The immediate 
 
 ## E-000B — VibeUE build and MCP startup
 
-**Date:** 2026-07-21  
+**Date:** 2026-07-21
 **Status:** Completed
 
 ### Evidence
@@ -155,3 +155,26 @@ The no-AA reference preserved texture detail but produced visibly poor geometric
 - Two consecutive seed-12345 bundles matched SHA-256 for RGB, mask, and metadata.
 - Both clean bundles passed validation with bbox `[264,146,115,190]`, zero white/black clipping, Laplacian variance `2626.969`, and boundary contrast `36.541`.
 - Measured generation time was 244.98 ms for the first capture and 65.11 ms for the warm repeat.
+
+## E-006 — Details-panel operator workflow
+
+**Date:** 2026-07-21
+**Status:** Completed
+
+### Implementation
+
+- `ASWCaptureRig` exposes seed/output inputs, no-overwrite and viewport-source toggles, read-only last output/status fields, and seven zero-argument `CallInEditor` actions.
+- `Capture + Validate` calls the established synchronized C++ capture and then launches `Tools/Python/validate_frame.py`; no annotation logic is duplicated in Unreal UI code.
+- Relative output paths resolve against the project directory. Repeated captures allocate the first unused numeric shot directory.
+- Interactive capture synchronizes actor location, rotation, and horizontal FOV from the active level viewport. Pilot/eject buttons use `ULevelEditorSubsystem`.
+
+### Evidence
+
+- UnrealHeaderTool and the initial editor target build passed: 5/5 actions. The viewport-source correction then passed a strict 4/4 rebuild.
+- Live Python reflection exposed the capture, validation, folder, viewport-sync, pilot, and stop-piloting methods.
+- Invoking the main action with seed 12345 produced RGB, mask, metadata, overlay, and annotations under `Saved/SyntheticWorkbench/OperatorUI/smoke_001`.
+- Independent validation passed at 640×480 with IDs `[0,1]`, visible bbox `[264,146,115,190]`, and 18,376 visible instance pixels.
+- Two consecutive calls from the same `shot_001` base produced distinct validated `shot_001` and `shot_002` directories.
+- In the viewport test, the rig was deliberately displaced before capture. Capture restored it to viewport location `(42,-55,34)`, copied rotation, recorded viewport HFOV `67` in metadata, and passed validation.
+- `Pilot Capture Rig` made `SW_M1_CaptureRig` the reported pilot actor; `Stop Piloting` returned the pilot actor to `None`.
+- Both Python regression tests passed. Unreal reported the persisted output field as `Saved/SyntheticWorkbench/Manual/shot_001` and no dirty content packages after save.

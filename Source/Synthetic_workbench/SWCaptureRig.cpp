@@ -7,6 +7,7 @@
 #include "Engine/Scene.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
 #include "Json.h"
@@ -15,6 +16,12 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "RenderingThread.h"
+
+#if WITH_EDITOR
+#include "Editor.h"
+#include "LevelEditorSubsystem.h"
+#include "Subsystems/UnrealEditorSubsystem.h"
+#endif
 
 namespace
 {
@@ -146,6 +153,252 @@ FLinearColor ASWCaptureRig::InstanceIdToColor(int32 InstanceId)
 {
 	const uint32 Id = static_cast<uint32>(FMath::Clamp(InstanceId, 1, 0xFFFFFF));
 	return FLinearColor((Id & 0xFF) / 255.0f, ((Id >> 8) & 0xFF) / 255.0f, ((Id >> 16) & 0xFF) / 255.0f, 1.0f);
+}
+
+FString ASWCaptureRig::ResolveOperatorOutputDirectory(bool bForNewCapture) const
+{
+	FString Resolved = OperatorOutputDirectory.TrimStartAndEnd();
+	if (Resolved.IsEmpty())
+	{
+		Resolved = TEXT("Saved/SyntheticWorkbench/Manual/shot_001");
+	}
+	if (FPaths::IsRelative(Resolved))
+	{
+		Resolved = FPaths::Combine(FPaths::ProjectDir(), Resolved);
+	}
+	Resolved = FPaths::ConvertRelativePathToFull(Resolved);
+	FPaths::NormalizeDirectoryName(Resolved);
+
+	if (!bForNewCapture || !bCreateNewShotDirectory || !IFileManager::Get().DirectoryExists(*Resolved))
+	{
+		return Resolved;
+	}
+
+	const FString ParentDirectory = FPaths::GetPath(Resolved);
+	const FString LeafName = FPaths::GetCleanFilename(Resolved);
+	FString Prefix = LeafName + TEXT("_");
+	int32 SuffixWidth = 3;
+	int32 NextIndex = 1;
+	int32 SeparatorIndex = INDEX_NONE;
+	if (LeafName.FindLastChar(TEXT('_'), SeparatorIndex))
+	{
+		const FString NumericSuffix = LeafName.Mid(SeparatorIndex + 1);
+		if (!NumericSuffix.IsEmpty() && NumericSuffix.IsNumeric())
+		{
+			Prefix = LeafName.Left(SeparatorIndex + 1);
+			SuffixWidth = NumericSuffix.Len();
+			NextIndex = FCString::Atoi(*NumericSuffix) + 1;
+		}
+	}
+
+	for (int32 Index = NextIndex; Index < NextIndex + 1000000; ++Index)
+	{
+		const FString CandidateLeaf = FString::Printf(TEXT("%s%0*d"), *Prefix, SuffixWidth, Index);
+		FString Candidate = FPaths::Combine(ParentDirectory, CandidateLeaf);
+		FPaths::NormalizeDirectoryName(Candidate);
+		if (!IFileManager::Get().DirectoryExists(*Candidate))
+		{
+			return Candidate;
+		}
+	}
+
+	return Resolved;
+}
+
+bool ASWCaptureRig::SyncCaptureRigToEditorViewport(bool bUpdateStatus)
+{
+#if WITH_EDITOR
+	if (!GEditor)
+	{
+		SetOperatorStatus(TEXT("VIEWPORT SYNC FAILED: GEditor is unavailable."));
+		return false;
+	}
+
+	UUnrealEditorSubsystem* UnrealEditorSubsystem = GEditor->GetEditorSubsystem<UUnrealEditorSubsystem>();
+	ULevelEditorSubsystem* LevelEditorSubsystem = GEditor->GetEditorSubsystem<ULevelEditorSubsystem>();
+	if (!UnrealEditorSubsystem || !LevelEditorSubsystem)
+	{
+		SetOperatorStatus(TEXT("VIEWPORT SYNC FAILED: editor camera subsystems are unavailable."));
+		return false;
+	}
+
+	FVector CameraLocation;
+	FRotator CameraRotation;
+	float ViewportFov = HorizontalFovDegrees;
+	if (!UnrealEditorSubsystem->GetLevelViewportCameraInfo(CameraLocation, CameraRotation))
+	{
+		SetOperatorStatus(TEXT("VIEWPORT SYNC FAILED: no active level viewport camera."));
+		return false;
+	}
+	LevelEditorSubsystem->GetLevelViewportFOV(ViewportFov, NAME_None);
+
+	Modify();
+	SetActorLocationAndRotation(CameraLocation, CameraRotation, false, nullptr, ETeleportType::TeleportPhysics);
+	HorizontalFovDegrees = FMath::Clamp(ViewportFov, 5.0f, 170.0f);
+	RgbCapture->FOVAngle = HorizontalFovDegrees;
+	MaskCapture->FOVAngle = HorizontalFovDegrees;
+	LevelEditorSubsystem->EditorInvalidateViewports();
+
+	if (bUpdateStatus)
+	{
+		SetOperatorStatus(FString::Printf(
+			TEXT("VIEWPORT SYNCED: location=%s rotation=%s HFOV=%.2f"),
+			*CameraLocation.ToCompactString(),
+			*CameraRotation.ToCompactString(),
+			HorizontalFovDegrees));
+	}
+	return true;
+#else
+	SetOperatorStatus(TEXT("VIEWPORT SYNC FAILED: available only in Unreal Editor."));
+	return false;
+#endif
+}
+
+void ASWCaptureRig::SetOperatorStatus(const FString& Status)
+{
+	LastOperatorStatus = Status;
+	UE_LOG(LogTemp, Display, TEXT("SyntheticWorkbench OPERATOR: %s"), *Status);
+}
+
+bool ASWCaptureRig::RunExternalValidator(const FString& OutputDirectory, FString& OutSummary) const
+{
+	const FString ValidatorPath = FPaths::ConvertRelativePathToFull(
+		FPaths::Combine(FPaths::ProjectDir(), TEXT("Tools/Python/validate_frame.py")));
+	if (!FPaths::FileExists(ValidatorPath))
+	{
+		OutSummary = FString::Printf(TEXT("Validator script not found: %s"), *ValidatorPath);
+		return false;
+	}
+
+	const FString Arguments = FString::Printf(TEXT("-3 \"%s\" \"%s\""), *ValidatorPath, *OutputDirectory);
+	int32 ReturnCode = INDEX_NONE;
+	FString StandardOutput;
+	FString StandardError;
+	const bool bStarted = FPlatformProcess::ExecProcess(
+		TEXT("py"),
+		*Arguments,
+		&ReturnCode,
+		&StandardOutput,
+		&StandardError,
+		*FPaths::ProjectDir());
+
+	if (!bStarted)
+	{
+		OutSummary = TEXT("Could not start the Windows Python launcher 'py'.");
+		return false;
+	}
+	if (ReturnCode != 0)
+	{
+		OutSummary = FString::Printf(
+			TEXT("Validation failed (exit %d): %s%s"),
+			ReturnCode,
+			*StandardOutput,
+			*StandardError);
+		return false;
+	}
+
+	OutSummary = FString::Printf(TEXT("VALIDATED: %s"), *OutputDirectory);
+	return true;
+}
+
+void ASWCaptureRig::CaptureOnlyFromEditor()
+{
+	if (bUseEditorViewportForCapture && !SyncCaptureRigToEditorViewport(false))
+	{
+		return;
+	}
+
+	const FString OutputDirectory = ResolveOperatorOutputDirectory(true);
+	FString Error;
+	if (!CaptureFrame(OperatorSeed, OutputDirectory, Error))
+	{
+		SetOperatorStatus(FString::Printf(TEXT("CAPTURE FAILED: %s"), *Error));
+		return;
+	}
+	LastOutputDirectory = OutputDirectory;
+	SetOperatorStatus(FString::Printf(TEXT("CAPTURED seed=%d: %s"), OperatorSeed, *OutputDirectory));
+}
+
+void ASWCaptureRig::PilotCaptureRigFromEditor()
+{
+#if WITH_EDITOR
+	if (!GEditor)
+	{
+		SetOperatorStatus(TEXT("PILOT FAILED: GEditor is unavailable."));
+		return;
+	}
+	ULevelEditorSubsystem* LevelEditorSubsystem = GEditor->GetEditorSubsystem<ULevelEditorSubsystem>();
+	if (!LevelEditorSubsystem)
+	{
+		SetOperatorStatus(TEXT("PILOT FAILED: LevelEditorSubsystem is unavailable."));
+		return;
+	}
+	LevelEditorSubsystem->SetLevelViewportFOV(HorizontalFovDegrees, NAME_None);
+	LevelEditorSubsystem->PilotLevelActor(this, NAME_None);
+	SetOperatorStatus(TEXT("PILOTING CAPTURE RIG: move the viewport, then press Capture + Validate."));
+#else
+	SetOperatorStatus(TEXT("PILOT FAILED: available only in Unreal Editor."));
+#endif
+}
+
+void ASWCaptureRig::StopPilotingFromEditor()
+{
+#if WITH_EDITOR
+	if (GEditor)
+	{
+		if (ULevelEditorSubsystem* LevelEditorSubsystem = GEditor->GetEditorSubsystem<ULevelEditorSubsystem>())
+		{
+			LevelEditorSubsystem->EjectPilotLevelActor(NAME_None);
+			SetOperatorStatus(TEXT("PILOT STOPPED."));
+			return;
+		}
+	}
+#endif
+	SetOperatorStatus(TEXT("STOP PILOT FAILED: no active level viewport."));
+}
+
+void ASWCaptureRig::SyncToCurrentViewportFromEditor()
+{
+	SyncCaptureRigToEditorViewport(true);
+}
+
+void ASWCaptureRig::ValidateLastCaptureFromEditor()
+{
+	const FString OutputDirectory = LastOutputDirectory.IsEmpty()
+		? ResolveOperatorOutputDirectory(false)
+		: LastOutputDirectory;
+	FString Summary;
+	if (!RunExternalValidator(OutputDirectory, Summary))
+	{
+		SetOperatorStatus(Summary);
+		return;
+	}
+	LastOutputDirectory = OutputDirectory;
+	SetOperatorStatus(Summary);
+}
+
+void ASWCaptureRig::CaptureAndValidateFromEditor()
+{
+	CaptureOnlyFromEditor();
+	if (!LastOperatorStatus.StartsWith(TEXT("CAPTURED")))
+	{
+		return;
+	}
+	ValidateLastCaptureFromEditor();
+}
+
+void ASWCaptureRig::OpenLastOutputFolderFromEditor()
+{
+	const FString OutputDirectory = LastOutputDirectory.IsEmpty()
+		? ResolveOperatorOutputDirectory(false)
+		: LastOutputDirectory;
+	if (!IFileManager::Get().DirectoryExists(*OutputDirectory))
+	{
+		SetOperatorStatus(FString::Printf(TEXT("Output folder does not exist yet: %s"), *OutputDirectory));
+		return;
+	}
+	FPlatformProcess::ExploreFolder(*OutputDirectory);
+	SetOperatorStatus(FString::Printf(TEXT("OPENED: %s"), *OutputDirectory));
 }
 
 bool ASWCaptureRig::CaptureFrame(int32 Seed, const FString& OutputDirectory, FString& OutError)

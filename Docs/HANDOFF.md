@@ -8,6 +8,8 @@ Only `003_cracker_box` has been imported, as intended by the spike. Direct OBJ i
 
 The level `/Game/SyntheticWorkbench/Levels/L_M1_Capture` contains the accepted object, tabletop, fixed neutral lighting, and `SW_M1_CaptureRig`. The C++ rig emits synchronized RGB, exact instance-ID mask, and metadata. RGB now uses manual exposure, deterministic 2× spatial supersampling with Cubic Mitchell downsampling, no temporal/cinematic blur, and an explicit shader/texture readiness barrier. External Python validates the bundle, computes a visible-pixel bbox, measures ROI photometric quality, and writes annotations plus overlay.
 
+The selected `SW_M1_CaptureRig` now exposes a small operator surface in **Details > Synthetic Workbench > Operator**. `Create New Shot Directory` is on by default, so repeated captures advance `shot_001`, `shot_002`, and so on instead of overwriting data. `Use Editor Viewport For Capture` is also on by default: capture copies the active level viewport location, rotation, and horizontal FOV immediately before rendering. `Pilot Capture Rig` gives a live camera view; `Stop Piloting` exits it. The panel remains only an orchestration layer and does not duplicate capture or annotation logic.
+
 ## Accepted M1 evidence
 
 - Build passed after the final C++ mask-compositor change.
@@ -22,6 +24,7 @@ The level `/Game/SyntheticWorkbench/Levels/L_M1_Capture` contains the accepted o
 - Validator now rejects the old overexposed image and grey fallback material automatically.
 - Live lens inspection proves focus is disabled (`depth_of_field_enabled=false`), and the level contains no Camera or PostProcess actor. An A/B identified FXAA and low projected object resolution—not focal distance—as the original softening sources; RGB capture uses the closer accepted camera pose and no temporal/post-process AA.
 - The later no-AA shadow was rejected. RGB now renders at 1280×960 and deterministically downsamples to 640×480; TAA was tested and rejected because repeat RGB hashes differed. The accepted supersampled repeat matches RGB/mask/JSON hashes exactly.
+- The operator panel's main button was invoked through the live reflected editor API and produced a validated RGB/mask/JSON/overlay/annotations bundle. Its visible Details-panel layout was inspected in the running Editor.
 
 ## Important files
 
@@ -33,7 +36,9 @@ The level `/Game/SyntheticWorkbench/Levels/L_M1_Capture` contains the accepted o
 
 ## Reproduce the local validation
 
-From the project root:
+Without a console, select `SW_M1_CaptureRig` in the Outliner and expand **Synthetic Workbench > Operator**. Press **3. Pilot Capture Rig**, navigate to the desired view, then press **1. Capture + Validate**. Leave both safety toggles enabled. Read `Last Operator Status`; use **7. Open Output Folder** to inspect the exact newly allocated shot directory.
+
+For command-line regression checks, from the project root:
 
 ```powershell
 py -3 Tools\Python\validate_frame.py Saved\SyntheticWorkbench\M1\seed_00012345
