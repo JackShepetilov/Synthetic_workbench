@@ -103,3 +103,33 @@ base_seed + frame_index + bounded config
 The batch is random-access rather than stream-random: frame 7 does not depend on how many RNG calls frames 0–6 consumed. A deterministic run comparison hashes per-frame metadata, RGB, and mask; it deliberately excludes run keys, wall-clock timings, validation reports, annotations, and overlays.
 
 For the accepted narrow-render baseline, the capture rig disables temporal/stochastic lighting features and uses a shadowless movable randomized fill plus one shadow-casting key. This keeps lighting variation visible while preserving a single readable and reproducible shadow.
+
+## Milestone 4 controlled-occlusion contract
+
+```text
+frame_index % 3
+      |
+      +--> low / medium / hard placement profile
+      |
+      v
+visible target pass + black depth occluders
+      |
+      +--> visible_pixel_count
+      |
+amodal target-only pass
+      |
+      +--> amodal_pixel_count
+      |
+      v
+occlusion = 1 - visible / amodal
+      |
+      +--> exact visibility sidecar
+      +--> run-level quality gates and histogram
+      +--> COCO visibility audit fields
+```
+
+The RGB frame remains the model input, the exact instance mask remains the annotation authority, and `frame_NNNNNN_visibility.json` is an audit product. It may reject an unusable sample but never replaces visible-mask bbox or area. The accepted lateral spacings are 18 cm (low), 10 cm (medium), and 12.75 cm (hard), with deterministic depth lanes.
+
+Before the first recorded RGB pass, the capture rig completes and streams materials for every visible mesh in the world, not only registered YCB objects. Background appearance is part of the model input distribution even though background meshes have no annotations.
+
+Transform arrays are serialized at `1e-6` precision. This is far below meaningful scene/camera precision and removes non-semantic quaternion-to-rotator noise around `1e-14` from the byte-reproducibility contract.

@@ -7,6 +7,8 @@ from pathlib import Path
 from synthetic_workbench.frame_validation import validate_frame_file
 
 
+MAX_TRAINING_OCCLUSION_FRACTION = 0.70
+
 RANGE_BINDINGS = (
     ("object", "x_cm", "object_x_min_cm", "object_x_max_cm"),
     ("object", "y_cm", "object_y_min_cm", "object_y_max_cm"),
@@ -86,7 +88,7 @@ def validate_run(run_directory: Path, write_outputs: bool = True) -> dict:
     metadata_files = sorted(
         path
         for path in run_directory.glob("frame_*.json")
-        if not path.name.endswith("_annotations.json")
+        if not path.name.endswith(("_annotations.json", "_visibility.json"))
     )
     if len(metadata_files) != frame_count:
         raise ValueError(
@@ -106,6 +108,16 @@ def validate_run(run_directory: Path, write_outputs: bool = True) -> dict:
     instance_to_class: dict[int, int] = {}
     minimum_visible_pixels = int(config["minimum_visible_pixels"])
     expected_active_objects = int(config.get("active_objects_per_frame", 1))
+    requires_visibility = (
+        manifest.get("placement_policy") == "rotating_three_object_measured_occlusion_v2"
+    )
+    occlusion_band_counts = {
+        "low_0_10": 0,
+        "medium_10_35": 0,
+        "hard_35_60": 0,
+        "severe_60_plus": 0,
+    }
+    placement_profile_counts: dict[str, int] = {}
     for frame_index, (frame_key, metadata_path, manifest_frame) in enumerate(
         zip(expected_keys, metadata_files, manifest_frames, strict=True)
     ):
@@ -159,6 +171,8 @@ def validate_run(run_directory: Path, write_outputs: bool = True) -> dict:
         generation_times_ms.append(generation_time_ms)
 
         frame_result = validate_frame_file(metadata_path, write_outputs=write_outputs)
+        if requires_visibility and frame_result["placement_profile"] is None:
+            raise ValueError(f"{frame_key} is missing its required visibility sidecar")
         if len(frame_result["instances"]) != expected_active_objects:
             raise ValueError(
                 f"{frame_key} has {len(frame_result['instances'])} visible objects; "
@@ -171,6 +185,25 @@ def validate_run(run_directory: Path, write_outputs: bool = True) -> dict:
                     f"{instance['visible_pixel_count']} visible pixels; minimum is "
                     f"{minimum_visible_pixels}"
                 )
+            occlusion = instance.get("occlusion_fraction")
+            if occlusion is not None:
+                value = float(occlusion)
+                if value > MAX_TRAINING_OCCLUSION_FRACTION:
+                    raise ValueError(
+                        f"{frame_key} instance {instance['instance_id']} is {value:.1%} occluded; "
+                        f"maximum is {MAX_TRAINING_OCCLUSION_FRACTION:.0%}"
+                    )
+                if value < 0.10:
+                    occlusion_band_counts["low_0_10"] += 1
+                elif value < 0.35:
+                    occlusion_band_counts["medium_10_35"] += 1
+                elif value < 0.60:
+                    occlusion_band_counts["hard_35_60"] += 1
+                else:
+                    occlusion_band_counts["severe_60_plus"] += 1
+        profile = frame_result.get("placement_profile")
+        if profile is not None:
+            placement_profile_counts[profile] = placement_profile_counts.get(profile, 0) + 1
         validation_results.append(frame_result)
 
     missing_classes = sorted(set(catalog_by_id) - observed_class_ids)
@@ -191,6 +224,10 @@ def validate_run(run_directory: Path, write_outputs: bool = True) -> dict:
             "minimum": round(min(generation_times_ms), 3),
             "maximum": round(max(generation_times_ms), 3),
         },
+        "occlusion_summary": {
+            "band_counts": occlusion_band_counts,
+            "placement_profile_frame_counts": placement_profile_counts,
+        },
         "frames": validation_results,
     }
     if write_outputs:
@@ -209,6 +246,7 @@ def compare_deterministic_outputs(first_run: Path, second_run: Path) -> dict:
         "width",
         "height",
         "randomization_config",
+        "placement_policy",
     )
     mismatches: list[str] = []
     for field in deterministic_manifest_fields:
@@ -218,7 +256,13 @@ def compare_deterministic_outputs(first_run: Path, second_run: Path) -> dict:
     frame_count = int(first_manifest["frame_count"])
     for frame_index in range(frame_count):
         frame_key = f"frame_{frame_index:06d}"
-        for suffix in (".json", "_rgb.png", "_mask.png"):
+        suffixes = [".json", "_rgb.png", "_mask.png"]
+        visibility_suffix = "_visibility.json"
+        if (first_run / f"{frame_key}{visibility_suffix}").is_file() or (
+            second_run / f"{frame_key}{visibility_suffix}"
+        ).is_file():
+            suffixes.append(visibility_suffix)
+        for suffix in suffixes:
             relative_name = f"{frame_key}{suffix}"
             first_path = first_run / relative_name
             second_path = second_run / relative_name
@@ -230,6 +274,6 @@ def compare_deterministic_outputs(first_run: Path, second_run: Path) -> dict:
     return {
         "identical": not mismatches,
         "compared_frame_count": frame_count,
-        "compared_products_per_frame": ["metadata", "rgb", "mask"],
+        "compared_products_per_frame": ["metadata", "rgb", "mask", "visibility_when_present"],
         "mismatches": mismatches,
     }

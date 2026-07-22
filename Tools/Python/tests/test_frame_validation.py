@@ -76,6 +76,53 @@ class FrameValidationTests(unittest.TestCase):
             self.assertEqual(result["invisible_instance_ids"], [2])
             self.assertTrue((root / "frame_000000_overlay.png").is_file())
 
+    def test_visibility_sidecar_is_checked_against_exact_mask_support(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_directory:
+            root = Path(temp_directory)
+            metadata = {
+                "frame_key": "frame_000000",
+                "seed": 7,
+                "width": 32,
+                "height": 32,
+                "objects": [{"instance_id": 1, "class_id": 1, "class_name": "object"}],
+            }
+            (root / "frame_000000.json").write_text(json.dumps(metadata), encoding="utf-8")
+            mask = np.zeros((32, 32, 3), dtype=np.uint8)
+            mask[8:24, 8:24, 0] = 1
+            Image.fromarray(mask, mode="RGB").save(root / "frame_000000_mask.png")
+            rgb = np.full((32, 32, 3), 20, dtype=np.uint8)
+            yy, xx = np.indices((16, 16))
+            checker = np.where((xx + yy) % 2 == 0, 80, 220).astype(np.uint8)
+            rgb[8:24, 8:24, :] = checker[..., None]
+            Image.fromarray(rgb, mode="RGB").save(root / "frame_000000_rgb.png")
+            visibility = {
+                "schema_version": 1,
+                "frame_key": "frame_000000",
+                "placement_profile": "hard_occlusion",
+                "instances": [
+                    {
+                        "instance_id": 1,
+                        "class_id": 1,
+                        "class_name": "object",
+                        "visible_pixel_count": 256,
+                        "amodal_pixel_count": 512,
+                        "visible_fraction": 0.5,
+                        "occlusion_fraction": 0.5,
+                    }
+                ],
+            }
+            sidecar = root / "frame_000000_visibility.json"
+            sidecar.write_text(json.dumps(visibility), encoding="utf-8")
+
+            result = validate_frame_file(root / "frame_000000.json")
+            self.assertEqual(result["placement_profile"], "hard_occlusion")
+            self.assertEqual(result["instances"][0]["occlusion_fraction"], 0.5)
+
+            visibility["instances"][0]["visible_pixel_count"] = 255
+            sidecar.write_text(json.dumps(visibility), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "does not match mask count"):
+                validate_frame_file(root / "frame_000000.json", write_outputs=False)
+
 
 if __name__ == "__main__":
     unittest.main()

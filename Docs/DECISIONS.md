@@ -143,3 +143,33 @@ COCO `bbox` is the inclusive visible-pixel extent `[x,y,width,height]`, and `are
 **Status:** Accepted — 2026-07-21
 
 Single-frame validation permits active metadata objects that have zero visible mask pixels and reports them in `invisible_instance_ids`; they receive no bbox or COCO annotation. Batch smoke validation remains stricter and requires every deliberately placed active object to be visible above the configured pixel minimum.
+
+## D-025 — Measure occlusion from visible and amodal mask support
+
+**Status:** Accepted — 2026-07-22
+
+For each active instance, record a depth-tested visible silhouette and a target-only amodal silhouette. Define `visible_fraction = visible_pixel_count / amodal_pixel_count` and `occlusion_fraction = 1 - visible_fraction`. Keep bbox and COCO area derived only from visible pixels. This makes overlap measurable without pretending that projected mesh bounds are ground truth.
+
+## D-026 — Bound useful occlusion instead of accepting disappearance
+
+**Status:** Accepted — 2026-07-22
+
+Rotate deterministic low/medium/hard placement profiles with lateral spacings 18/10/12.75 cm and separate depth lanes. Batch validation requires at least 1,000 visible pixels and rejects occlusion above 70%. The accepted 50-frame proof contains 11 medium and 2 hard instances with zero severe samples.
+
+## D-027 — Quantize serialized transforms, not rendered state
+
+**Status:** Accepted — 2026-07-22
+
+Serialize vectors and rotators at `1e-6` precision. Re-reading an identical actor transform can otherwise produce platform math noise around `1e-14`, making every metadata hash differ even when RGB, mask, and scene state are identical. Quantization removes only meaningless representation noise and does not alter the applied transform.
+
+## D-028 — Scene-wide RGB material readiness
+
+**Status:** Accepted — 2026-07-22
+
+Call `EnsureIsComplete`, request mip residency, and dirty render state for materials on every visible scene mesh before warmup and recording. Warming only labeled objects allowed the saved workbench material to render through a grey fallback after cold restart. Background pixels are model inputs and receive the same readiness guarantee as labeled pixels.
+
+## D-029 — Engine-native Editor lifecycle only
+
+**Status:** Accepted — 2026-07-22
+
+Save and close with Unreal MCP (`save_dirty_packages`, then `quit_editor`), verify the MCP endpoint is offline, install a compiled DLL, and launch `UnrealEditor.exe` directly with the quoted `.uproject` path and `-ModelContextProtocolStartServer`. Never enumerate or kill processes. If MCP disappears before shutdown is requested, require a user-confirmed normal close.

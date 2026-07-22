@@ -14,7 +14,7 @@ The demonstrator must be short, honest, inspectable, and defensible in an interv
 - `006_mustard_bottle`
 - `035_power_drill`
 
-Only `003_cracker_box` is imported until direct OBJ import has been checked for UVs, texture, normals, pivot, orientation, and physical bounds. If direct OBJ import is unreliable, normalize deterministically in Blender and export FBX.
+The `003_cracker_box` spike rejected direct OBJ scale handling and established the deterministic Blender-to-FBX normalization path. All five selected objects now use that proven path and stable registry IDs.
 
 ## MVP outputs
 
@@ -35,4 +35,4 @@ Depth, normals, optical flow, 6DoF pose estimation, packaged generation, Unreal 
 
 ## Current milestone
 
-Milestone 2 is complete: a bounded seed-driven scene sampler produces a validated, byte-reproducible ten-frame RGB/mask/metadata run with per-frame timings. The next milestone extends the same contract to the remaining selected YCB assets, multi-object occlusion, and a small validated COCO export before detector training.
+Milestone 4 is complete: the five-class narrow-render generator now produces controlled low/medium/hard occlusion profiles, measures visible versus amodal support, validates a 70% maximum training occlusion and 1,000-pixel minimum, exports audited COCO annotations, and survives a cold Editor restart without mask or background-material fallbacks. Two accepted 50-frame runs from seed `12345` are byte-identical across metadata, RGB, mask, and visibility products. The next milestone creates fixed train/validation/test split manifests and trains the first synthetic-only detector before independent YCB-Video evaluation.

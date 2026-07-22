@@ -21,6 +21,58 @@ class VisibleInstance:
     class_name: str
     bbox_xywh: tuple[int, int, int, int]
     visible_pixel_count: int
+    amodal_pixel_count: int | None = None
+    visible_fraction: float | None = None
+    occlusion_fraction: float | None = None
+
+
+def _load_visibility_measurements(
+    frame_directory: Path,
+    frame_key: str,
+    object_by_id: dict[int, dict],
+    id_map: np.ndarray,
+) -> tuple[str | None, dict[int, dict[str, object]]]:
+    visibility_path = frame_directory / f"{frame_key}_visibility.json"
+    if not visibility_path.is_file():
+        return None, {}
+    document = json.loads(visibility_path.read_text(encoding="utf-8"))
+    if int(document.get("schema_version", -1)) != 1:
+        raise ValueError("visibility sidecar schema_version must be 1")
+    if document.get("frame_key") != frame_key:
+        raise ValueError("visibility sidecar frame_key disagrees with metadata")
+    instances = document.get("instances", [])
+    measurements = {int(item["instance_id"]): item for item in instances}
+    if len(measurements) != len(instances):
+        raise ValueError("visibility sidecar instance IDs must be unique")
+    if set(measurements) != set(object_by_id):
+        raise ValueError("visibility sidecar IDs must equal active metadata object IDs")
+
+    for instance_id, item in measurements.items():
+        obj = object_by_id[instance_id]
+        if int(item["class_id"]) != int(obj["class_id"]) or str(item["class_name"]) != str(
+            obj["class_name"]
+        ):
+            raise ValueError(f"visibility sidecar identity mismatch for instance {instance_id}")
+        visible_pixels = int(item["visible_pixel_count"])
+        amodal_pixels = int(item["amodal_pixel_count"])
+        measured_visible_pixels = int(np.count_nonzero(id_map == instance_id))
+        if visible_pixels != measured_visible_pixels:
+            raise ValueError(
+                f"instance {instance_id} sidecar visible count {visible_pixels} "
+                f"does not match mask count {measured_visible_pixels}"
+            )
+        if visible_pixels < 0 or amodal_pixels < visible_pixels:
+            raise ValueError(
+                f"instance {instance_id} violates 0 <= visible <= amodal: "
+                f"{visible_pixels} > {amodal_pixels}"
+            )
+        expected_visible_fraction = visible_pixels / amodal_pixels if amodal_pixels else 0.0
+        expected_occlusion_fraction = 1.0 - expected_visible_fraction
+        if abs(float(item["visible_fraction"]) - expected_visible_fraction) > 1e-6:
+            raise ValueError(f"instance {instance_id} visible_fraction is inconsistent")
+        if abs(float(item["occlusion_fraction"]) - expected_occlusion_fraction) > 1e-6:
+            raise ValueError(f"instance {instance_id} occlusion_fraction is inconsistent")
+    return str(document.get("placement_profile", "unknown")), measurements
 
 
 def rgb_quality_metrics(rgb: np.ndarray, visible_mask: np.ndarray) -> dict[str, object]:
@@ -114,7 +166,11 @@ def visible_box(id_map: np.ndarray, instance_id: int) -> tuple[tuple[int, int, i
 
 def validate_frame(frame_directory: Path, write_outputs: bool = True) -> dict:
     metadata_files = sorted(frame_directory.glob("frame_*.json"))
-    metadata_files = [path for path in metadata_files if not path.name.endswith("_annotations.json")]
+    metadata_files = [
+        path
+        for path in metadata_files
+        if not path.name.endswith(("_annotations.json", "_visibility.json"))
+    ]
     if len(metadata_files) != 1:
         raise ValueError(f"expected exactly one frame metadata JSON, found {len(metadata_files)}")
     return validate_frame_file(metadata_files[0], write_outputs=write_outputs)
@@ -157,6 +213,9 @@ def validate_frame_file(metadata_path: Path, write_outputs: bool = True) -> dict
     if not visible_ids:
         raise ValueError("frame has no visible registered instances")
     invisible_instance_ids = sorted(set(object_by_id) - visible_ids)
+    placement_profile, visibility_by_id = _load_visibility_measurements(
+        frame_directory, frame_key, object_by_id, id_map
+    )
 
     visible_instances: list[VisibleInstance] = []
     rgb_quality_by_instance: dict[str, dict[str, object]] = {}
@@ -175,6 +234,15 @@ def validate_frame_file(metadata_path: Path, write_outputs: bool = True) -> dict
                 class_name=str(obj["class_name"]),
                 bbox_xywh=bbox,
                 visible_pixel_count=pixel_count,
+                amodal_pixel_count=int(visibility_by_id[instance_id]["amodal_pixel_count"])
+                if instance_id in visibility_by_id
+                else None,
+                visible_fraction=float(visibility_by_id[instance_id]["visible_fraction"])
+                if instance_id in visibility_by_id
+                else None,
+                occlusion_fraction=float(visibility_by_id[instance_id]["occlusion_fraction"])
+                if instance_id in visibility_by_id
+                else None,
             )
         )
         quality = rgb_quality_metrics(rgb_array, id_map == instance_id)
@@ -209,13 +277,23 @@ def validate_frame_file(metadata_path: Path, write_outputs: bool = True) -> dict
         for item in visible_instances:
             x, y, box_width, box_height = item.bbox_xywh
             draw.rectangle((x, y, x + box_width - 1, y + box_height - 1), outline=(0, 255, 0), width=2)
-            draw.text((x, max(0, y - 12)), f"{item.class_name} id={item.instance_id}", fill=(0, 255, 0))
+            occlusion_label = (
+                f" occ={item.occlusion_fraction:.0%}"
+                if item.occlusion_fraction is not None
+                else ""
+            )
+            draw.text(
+                (x, max(0, y - 12)),
+                f"{item.class_name} id={item.instance_id}{occlusion_label}",
+                fill=(0, 255, 0),
+            )
         overlay.save(overlay_path)
         annotations_path.write_text(
             json.dumps(
                 {
-                    "schema_version": 1,
+                    "schema_version": 2 if visibility_by_id else 1,
                     "frame_key": frame_key,
+                    "placement_profile": placement_profile,
                     "instances": [asdict(item) for item in visible_instances],
                     "invisible_instance_ids": invisible_instance_ids,
                     "rgb_quality_by_instance": rgb_quality_by_instance,
@@ -233,6 +311,7 @@ def validate_frame_file(metadata_path: Path, write_outputs: bool = True) -> dict
         "present_ids": sorted(present_ids),
         "instances": [asdict(item) for item in visible_instances],
         "invisible_instance_ids": invisible_instance_ids,
+        "placement_profile": placement_profile,
         "rgb_quality_by_instance": rgb_quality_by_instance,
         "overlay": str(overlay_path),
         "annotations": str(annotations_path),

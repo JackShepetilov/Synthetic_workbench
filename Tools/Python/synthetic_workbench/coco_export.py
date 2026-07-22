@@ -31,6 +31,20 @@ def validate_coco_document(document: dict) -> None:
             raise ValueError(f"annotation {annotation_id} has an invalid bbox")
         if float(annotation["area"]) <= 0:
             raise ValueError(f"annotation {annotation_id} has non-positive visible area")
+        audit_fields = ("amodal_area", "visible_fraction", "occlusion_fraction")
+        if any(field in annotation for field in audit_fields):
+            if not all(field in annotation for field in audit_fields):
+                raise ValueError(f"annotation {annotation_id} has an incomplete visibility audit")
+            area = float(annotation["area"])
+            amodal_area = float(annotation["amodal_area"])
+            visible_fraction = float(annotation["visible_fraction"])
+            occlusion_fraction = float(annotation["occlusion_fraction"])
+            if amodal_area < area or not 0.0 <= visible_fraction <= 1.0:
+                raise ValueError(f"annotation {annotation_id} has an invalid visibility audit")
+            if abs(visible_fraction + occlusion_fraction - 1.0) > 1e-6:
+                raise ValueError(f"annotation {annotation_id} visibility fractions do not sum to one")
+            if abs(visible_fraction - area / amodal_area) > 1e-6:
+                raise ValueError(f"annotation {annotation_id} visibility fraction disagrees with area")
 
 
 def export_run_to_coco(run_directory: Path, output_path: Path | None = None) -> dict:
@@ -53,7 +67,7 @@ def export_run_to_coco(run_directory: Path, output_path: Path | None = None) -> 
     metadata_files = sorted(
         path
         for path in run_directory.glob("frame_*.json")
-        if not path.name.endswith("_annotations.json")
+        if not path.name.endswith(("_annotations.json", "_visibility.json"))
     )
     for image_id, metadata_path in enumerate(metadata_files, start=1):
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
@@ -70,17 +84,20 @@ def export_run_to_coco(run_directory: Path, output_path: Path | None = None) -> 
             }
         )
         for instance in result["instances"]:
-            annotations.append(
-                {
-                    "id": annotation_id,
-                    "image_id": image_id,
-                    "category_id": int(instance["class_id"]),
-                    "bbox": [int(value) for value in instance["bbox_xywh"]],
-                    "area": int(instance["visible_pixel_count"]),
-                    "iscrowd": 0,
-                    "instance_id": int(instance["instance_id"]),
-                }
-            )
+            annotation = {
+                "id": annotation_id,
+                "image_id": image_id,
+                "category_id": int(instance["class_id"]),
+                "bbox": [int(value) for value in instance["bbox_xywh"]],
+                "area": int(instance["visible_pixel_count"]),
+                "iscrowd": 0,
+                "instance_id": int(instance["instance_id"]),
+            }
+            if instance.get("amodal_pixel_count") is not None:
+                annotation["amodal_area"] = int(instance["amodal_pixel_count"])
+                annotation["visible_fraction"] = float(instance["visible_fraction"])
+                annotation["occlusion_fraction"] = float(instance["occlusion_fraction"])
+            annotations.append(annotation)
             annotation_id += 1
 
     document = {

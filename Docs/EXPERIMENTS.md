@@ -240,3 +240,34 @@ The no-AA reference preserved texture detail but produced visibly poor geometric
 **Status:** Completed
 
 The user composed a manual frame with five active registry entries but no visible mustard-bottle pixels. The original frame validator stopped before writing an overlay. `shot_007` proved that active scene membership and visible annotation membership must be separate. The corrected validator reports instance 4 in `invisible_instance_ids`, validates and annotates visible IDs 1/2/3/5, and writes the overlay. Batch validation still requires all three sampled objects to be visible. Nine Python regression tests pass, including a synthetic active-but-offscreen case.
+
+## E-010 — Controlled occlusion and narrow-workbench pilot
+
+**Date:** 2026-07-22
+**Status:** Completed
+
+### Implementation
+
+- Added three deterministic placement profiles, depth lanes, and per-instance visible/amodal silhouette measurement.
+- Added visibility sidecars, exact consistency checks, a 1,000-pixel minimum, a 70% maximum occlusion gate, run histograms, and COCO audit fields.
+- Added a saved procedural narrow-render workbench material and standalone compiled white/black mask materials.
+- Extended cold-start readiness from labeled objects to all visible scene meshes.
+- Quantized serialized vectors/rotators to `1e-6` for semantic byte reproducibility.
+
+### Rejected attempts and diagnosis
+
+- Spacings 7/9 cm produced rare 82–88% occlusion and as few as 375 visible pixels. The images showed small boxes almost completely hidden behind the cracker box.
+- Spacings 13/15 cm passed but reduced the distribution to only two 10–35% cases and no hard cases.
+- Spacings 10/12 cm produced useful overlap, but frame 44 had 917 pixels, just below the 1,000-pixel gate. Raising only hard spacing to 12.75 cm retained 48.28% occlusion with 1,176 visible pixels.
+- Two otherwise identical runs initially differed in every metadata JSON only at `~1e-14` pitch/roll values from quaternion conversion. `1e-6` serialization quantization restored exact hashes while RGB/mask were already identical.
+- The workbench asset reference persisted across restart but rendered grey because only labeled-object materials were warmed. Scene-wide material completion made the first cold frame render the intended wood.
+
+### Accepted evidence
+
+- Final DLL SHA-256: `49C25932A951451CA07E4B0A8EC20AF7B5C43053A9C12B2EA7B9BE683DB16C1C`.
+- `accepted_cold_001`: valid first capture after restart, three mask peaks at 255, minimum 3,862 visible pixels, and visually confirmed wood surface.
+- `accepted_050_a` and `accepted_050_b`: 50/50 valid frames each, 150 visible annotations, five categories, and zero deterministic mismatches across metadata/RGB/mask/visibility.
+- Occlusion histogram per run: 137 low, 11 medium, 2 hard, 0 severe; placement frames 17/17/16.
+- Generation time: run A 4,205.987 ms total / 84.120 ms mean; run B 4,229.536 ms total / 84.591 ms mean.
+- Low, medium (42.89%), and hard (48.28%) overlays were visually inspected on the persisted wood workbench.
+- Eleven external Python regression tests pass.

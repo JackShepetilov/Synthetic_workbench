@@ -1,8 +1,10 @@
 # Handoff
 
-## Current state — 2026-07-21
+## Current state — 2026-07-22
 
-Milestones 1, 2, and 3 are complete and evidence-backed. The workspace is a UE 5.8 Blank C++ project with project-local VibeUE/MCP enabled. The live endpoint has successfully executed Unreal Python, API discovery, asset operations, capture, and validation.
+Milestones 1 through 4 are complete and evidence-backed. The workspace is a UE 5.8 Blank C++ project with project-local VibeUE/MCP enabled. The live endpoint has successfully executed Unreal Python, API discovery, asset operations, capture, and validation.
+
+Milestone 4 adds measured controlled occlusion and the narrow-render workbench baseline. Each active object has visible and amodal pixel support, exact visibility fractions, a sidecar audit, and COCO audit fields. The accepted placement uses low/medium/hard lateral spacings 18/10/12.75 cm. Scene-wide material readiness makes the saved wood surface survive cold restart instead of rendering a grey fallback.
 
 Milestone 3 expands the scene registry to all five selected YCB classes and emits three active objects per frame. The sampler rotates class coverage deterministically, records schema-version-2 class and placement metadata, and produces occlusion-aware exact instance IDs. External Python validates multi-class coverage and exports visible-mask boxes and areas to COCO detection JSON.
 
@@ -73,11 +75,11 @@ py -3 Tools\Python\validate_run.py Saved\SyntheticWorkbench\Smoke\run_0007 --com
 
 ## Next milestone
 
-Milestone 4 is controlled dataset generation: define narrow-render and domain-randomized presets, generate balanced train/validation splits at useful scale, measure throughput, and perform dataset-level QA before detector training. Keep a fixed held-out synthetic split and reserve YCB-Video frames for independent real evaluation.
+Milestone 5 is the first synthetic-only detector experiment: freeze seed-based train/validation/test split manifests, generate the narrow dataset at useful scale, train a ready-made detector externally, and report mAP@0.5, precision, recall, per-class AP, generation time, and inference time. Keep YCB-Video frames independent for later sim-to-real evaluation; do not tune on them.
 
 ## Known limitations
 
-- M3 placement is deliberately kinematic and uses three screen-space-separated objects per frame; physics settling and deliberate heavy-occlusion sampling are not implemented yet.
+- M4 placement remains deliberately kinematic. It now measures controlled low/medium/hard overlap, but physics settling and arbitrary clutter are not implemented.
 - Metadata stores camera pose as Unreal location plus pitch/yaw/roll, an extrinsic representation, but does not yet emit a matrix form.
 - Exact masks currently cost one silhouette render per object. Profile before scaling object counts.
 - RGB quality thresholds are calibrated for the current textured object/scale; make them scale/class-aware before accepting all five YCB classes.
@@ -101,4 +103,22 @@ Reproduce the M3 proof:
 ```powershell
 py -3 Tools\Python\validate_run.py Saved\SyntheticWorkbench\Smoke\run_0014 --compare Saved\SyntheticWorkbench\Smoke\run_0015
 py -3 Tools\Python\export_coco.py Saved\SyntheticWorkbench\Smoke\run_0014
+```
+
+## Accepted M4 evidence
+
+- Final module SHA-256: `49C25932A951451CA07E4B0A8EC20AF7B5C43053A9C12B2EA7B9BE683DB16C1C`.
+- `Saved/SyntheticWorkbench/M4/accepted_cold_001` is a valid first post-restart frame with three 255-valued silhouettes, minimum 3,862 visible pixels, and visually verified wood.
+- `accepted_050_a` and `accepted_050_b` each validate 50 frames / 150 objects / 5 categories.
+- Every metadata, RGB, mask, and visibility file is byte-identical between corresponding runs.
+- Occlusion bands per run: 137 low, 11 medium, 2 hard, 0 severe. The maximum inspected useful case is 48.28% occluded with 1,176 visible pixels.
+- COCO export contains 50 images and 150 annotations with mask-derived boxes/areas plus visibility audit fields.
+- Mean generation time is 84.120 ms/frame and 84.591 ms/frame in the two accepted runs.
+- Eleven Python tests pass. Representative low/medium/hard overlays were visually inspected.
+
+Reproduce the M4 proof from `Tools/Python`:
+
+```powershell
+py -3 -m unittest discover -s tests -v
+py -3 validate_run.py ../../Saved/SyntheticWorkbench/M4/accepted_050_a --compare ../../Saved/SyntheticWorkbench/M4/accepted_050_b
 ```

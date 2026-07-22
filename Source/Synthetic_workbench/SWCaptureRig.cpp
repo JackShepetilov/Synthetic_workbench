@@ -8,6 +8,7 @@
 #include "Engine/PointLight.h"
 #include "Engine/Scene.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "EngineUtils.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
@@ -36,14 +37,49 @@ namespace
 		TArray<TObjectPtr<UMaterialInterface>> Materials;
 	};
 
+	struct FInstanceVisibilityMeasurement
+	{
+		int32 InstanceId = 0;
+		int32 ClassId = 0;
+		FString ClassName;
+		int64 VisiblePixelCount = 0;
+		int64 AmodalPixelCount = 0;
+		uint8 SilhouettePeakValue = 0;
+		uint8 SilhouetteThresholdValue = 0;
+	};
+
+	FString GetOcclusionProfileName(const FSWFrameRandomizationSample* Sample, int32 FrameIndex)
+	{
+		if (!Sample)
+		{
+			return TEXT("manual");
+		}
+		switch (FrameIndex % 3)
+		{
+		case 0:
+			return TEXT("low_occlusion");
+		case 1:
+			return TEXT("medium_occlusion");
+		default:
+			return TEXT("hard_occlusion");
+		}
+	}
+
+	double QuantizeMetadataValue(double Value)
+	{
+		constexpr double Scale = 1000000.0;
+		const double Quantized = FMath::RoundToDouble(Value * Scale) / Scale;
+		return FMath::Abs(Quantized) < 0.5 / Scale ? 0.0 : Quantized;
+	}
+
 	TArray<TSharedPtr<FJsonValue>> VectorToJson(const FVector& Value)
 	{
-		return { MakeShared<FJsonValueNumber>(Value.X), MakeShared<FJsonValueNumber>(Value.Y), MakeShared<FJsonValueNumber>(Value.Z) };
+		return { MakeShared<FJsonValueNumber>(QuantizeMetadataValue(Value.X)), MakeShared<FJsonValueNumber>(QuantizeMetadataValue(Value.Y)), MakeShared<FJsonValueNumber>(QuantizeMetadataValue(Value.Z)) };
 	}
 
 	TArray<TSharedPtr<FJsonValue>> RotatorToJson(const FRotator& Value)
 	{
-		return { MakeShared<FJsonValueNumber>(Value.Pitch), MakeShared<FJsonValueNumber>(Value.Yaw), MakeShared<FJsonValueNumber>(Value.Roll) };
+		return { MakeShared<FJsonValueNumber>(QuantizeMetadataValue(Value.Pitch)), MakeShared<FJsonValueNumber>(QuantizeMetadataValue(Value.Yaw)), MakeShared<FJsonValueNumber>(QuantizeMetadataValue(Value.Roll)) };
 	}
 }
 
@@ -613,6 +649,10 @@ void ASWCaptureRig::ApplyFrameSample(const FSWFrameRandomizationSample& Sample)
 	const float AzimuthRadians = FMath::DegreesToRadians(Sample.CameraAzimuthDegrees);
 	const FVector ScreenRight(-FMath::Sin(AzimuthRadians), FMath::Cos(AzimuthRadians), 0.0f);
 	const FVector ViewDepth(FMath::Cos(AzimuthRadians), FMath::Sin(AzimuthRadians), 0.0f);
+	const int32 OcclusionPattern = Sample.FrameIndex % 3;
+	const float LateralSpacingCm = OcclusionPattern == 0 ? 18.0f : (OcclusionPattern == 1 ? 10.0f : 12.75f);
+	const float DepthSpacingCm = OcclusionPattern == 0 ? 0.0f : (OcclusionPattern == 1 ? 27.0f : 32.0f);
+	const float LateralJitterCm = OcclusionPattern == 0 ? 1.5f : (OcclusionPattern == 1 ? 1.0f : 0.75f);
 
 	for (int32 ObjectIndex = 0; ObjectIndex < ObjectCount; ++ObjectIndex)
 	{
@@ -627,8 +667,12 @@ void ASWCaptureRig::ApplyFrameSample(const FSWFrameRandomizationSample& Sample)
 
 		FRandomStream ObjectStream(DeriveFrameSeed(Sample.FrameSeed, ObjectIndex + 101));
 		const float CentredRank = static_cast<float>(ActiveRank) - 0.5f * static_cast<float>(ActiveCount - 1);
-		const float AlongScreenCm = CentredRank * 18.0f + ObjectStream.FRandRange(-1.5f, 1.5f);
-		const float AlongDepthCm = ObjectStream.FRandRange(-2.5f, 2.5f);
+		const float AlongScreenCm = CentredRank * LateralSpacingCm
+			+ ObjectStream.FRandRange(-LateralJitterCm, LateralJitterCm);
+		// Depth lanes create image-space overlap without asking meshes to occupy the
+		// same tabletop footprint. Rank zero is closest to the camera.
+		const float AlongDepthCm = -CentredRank * DepthSpacingCm
+			+ ObjectStream.FRandRange(-1.0f, 1.0f);
 		FVector ObjectLocation = Sample.ObjectLocation + ScreenRight * AlongScreenCm + ViewDepth * AlongDepthCm;
 		ObjectLocation.Z = Sample.ObjectLocation.Z;
 		const FRotator ObjectRotation(
@@ -672,7 +716,7 @@ bool ASWCaptureRig::WriteRunManifest(
 	Root->SetBoolField(TEXT("generation_time_is_operational_metadata"), true);
 	Root->SetStringField(TEXT("placement_policy"), CaptureObjects.Num() == 1
 		? TEXT("single_object_uniform_xy_yaw")
-		: TEXT("rotating_three_object_screen_space_slots"));
+		: TEXT("rotating_three_object_measured_occlusion_v2"));
 
 	TArray<TSharedPtr<FJsonValue>> ClassCatalog;
 	TSet<int32> CatalogClassIds;
@@ -895,15 +939,20 @@ bool ASWCaptureRig::CaptureFrameIndexed(
 	}
 	UMaterialInterface* MaskTargetMaterial = LoadObject<UMaterialInterface>(
 		nullptr,
-		TEXT("/Game/SyntheticWorkbench/Materials/MI_InstanceIdWhite.MI_InstanceIdWhite"));
+		TEXT("/Game/SyntheticWorkbench/Materials/M_InstanceIdWhite.M_InstanceIdWhite"));
 	UMaterialInterface* MaskOccluderMaterial = LoadObject<UMaterialInterface>(
 		nullptr,
-		TEXT("/Game/SyntheticWorkbench/Materials/MI_InstanceIdBlack.MI_InstanceIdBlack"));
+		TEXT("/Game/SyntheticWorkbench/Materials/M_InstanceIdBlack.M_InstanceIdBlack"));
 	if (!MaskTargetMaterial || !MaskOccluderMaterial)
 	{
-		OutError = TEXT("Compiled target/occluder mask material instances are missing");
+		OutError = TEXT("Compiled target/occluder mask materials are missing");
 		return false;
 	}
+	// The first mask capture after an Editor restart can otherwise use a black
+	// fallback proxy even when the saved material graph is valid. Treat mask
+	// shader readiness as the same explicit precondition as RGB readiness.
+	MaskTargetMaterial->EnsureIsComplete();
+	MaskOccluderMaterial->EnsureIsComplete();
 	if (CaptureObjects.IsEmpty())
 	{
 		OutError = TEXT("CaptureObjects is empty");
@@ -948,19 +997,26 @@ bool ASWCaptureRig::CaptureFrameIndexed(
 	const FString RgbFilename = FPaths::Combine(AbsoluteDirectory, FrameStem + TEXT("_rgb.png"));
 	const FString MaskFilename = FPaths::Combine(AbsoluteDirectory, FrameStem + TEXT("_mask.png"));
 	const FString MetadataFilename = FPaths::Combine(AbsoluteDirectory, FrameStem + TEXT(".json"));
+	const FString VisibilityFilename = FPaths::Combine(AbsoluteDirectory, FrameStem + TEXT("_visibility.json"));
 
-	// Force the registered object's material textures toward full residency before the
-	// recorded pass. This avoids silently saving a grey proxy or a missing cold-load mesh.
-	for (const FSWCaptureObject& Entry : CaptureObjects)
+	// Force every visible scene mesh material toward full residency before the recorded
+	// pass. Background assets are part of RGB too: warming only labeled objects allowed
+	// the workbench material to render through its grey fallback proxy after a cold load.
+	for (TActorIterator<AActor> ActorIt(GetWorld()); ActorIt; ++ActorIt)
 	{
-		if (Entry.Actor->IsHidden())
+		AActor* SceneActor = *ActorIt;
+		if (!IsValid(SceneActor) || SceneActor->IsHidden())
 		{
 			continue;
 		}
 		TArray<UMeshComponent*> Components;
-		Entry.Actor->GetComponents<UMeshComponent>(Components);
+		SceneActor->GetComponents<UMeshComponent>(Components);
 		for (UMeshComponent* Component : Components)
 		{
+			if (!IsValid(Component) || !Component->IsVisible())
+			{
+				continue;
+			}
 			Component->MarkRenderStateDirty();
 			for (int32 MaterialIndex = 0; MaterialIndex < Component->GetNumMaterials(); ++MaterialIndex)
 			{
@@ -1000,6 +1056,7 @@ bool ASWCaptureRig::CaptureFrameIndexed(
 	{
 		Pixel = FColor::Black;
 	}
+	TArray<FInstanceVisibilityMeasurement> VisibilityMeasurements;
 
 	for (const FSWCaptureObject& Entry : CaptureObjects)
 	{
@@ -1016,6 +1073,22 @@ bool ASWCaptureRig::CaptureFrameIndexed(
 			}
 		}
 		TArray<FMaterialRestoreEntry> RestoreEntries;
+		ON_SCOPE_EXIT
+		{
+			for (const FMaterialRestoreEntry& Restore : RestoreEntries)
+			{
+				if (!Restore.Component)
+				{
+					continue;
+				}
+				for (int32 MaterialIndex = 0; MaterialIndex < Restore.Materials.Num(); ++MaterialIndex)
+				{
+					Restore.Component->SetMaterial(MaterialIndex, Restore.Materials[MaterialIndex]);
+				}
+				Restore.Component->MarkRenderStateDirty();
+			}
+			MaskCapture->ShowOnlyActors.Reset();
+		};
 		for (const FSWCaptureObject& VisibleEntry : CaptureObjects)
 		{
 			if (VisibleEntry.Actor->IsHidden())
@@ -1052,17 +1125,6 @@ bool ASWCaptureRig::CaptureFrameIndexed(
 		FlushRenderingCommands();
 		FImage ObjectMask;
 		const bool bReadbackSucceeded = FImageUtils::GetRenderTargetImage(MaskTarget, ObjectMask);
-		for (const FMaterialRestoreEntry& Restore : RestoreEntries)
-		{
-			if (!Restore.Component)
-			{
-				continue;
-			}
-			for (int32 MaterialIndex = 0; MaterialIndex < Restore.Materials.Num(); ++MaterialIndex)
-			{
-				Restore.Component->SetMaterial(MaterialIndex, Restore.Materials[MaterialIndex]);
-			}
-		}
 		if (!bReadbackSucceeded)
 		{
 			OutError = FString::Printf(TEXT("Mask readback failed for instance %d"), Entry.InstanceId);
@@ -1072,27 +1134,113 @@ bool ASWCaptureRig::CaptureFrameIndexed(
 		{
 			ObjectMask.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
 		}
+		// Render the target alone with the same camera/material policy. This amodal
+		// silhouette is not stored as another mask; only its pixel count is recorded.
+		// Comparing it to visible support gives an auditable occlusion fraction.
+		MaskCapture->ShowOnlyActors.Reset();
+		MaskCapture->ShowOnlyActors.Add(Entry.Actor);
+		MaskCapture->bCameraCutThisFrame = true;
+		MaskCapture->CaptureScene();
+		FlushRenderingCommands();
+		FImage AmodalMask;
+		if (!FImageUtils::GetRenderTargetImage(MaskTarget, AmodalMask))
+		{
+			OutError = FString::Printf(TEXT("Amodal mask readback failed for instance %d"), Entry.InstanceId);
+			return false;
+		}
+		if (AmodalMask.Format != ERawImageFormat::BGRA8)
+		{
+			AmodalMask.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
+		}
+		uint8 SilhouettePeakValue = 0;
+		for (const FColor& Pixel : AmodalMask.AsBGRA8())
+		{
+			SilhouettePeakValue = FMath::Max(
+				SilhouettePeakValue,
+				FMath::Max3(Pixel.R, Pixel.G, Pixel.B));
+		}
+		if (SilhouettePeakValue == 0)
+		{
+			OutError = FString::Printf(TEXT("Amodal silhouette is black for instance %d"), Entry.InstanceId);
+			return false;
+		}
+		const uint8 SilhouetteThresholdValue = static_cast<uint8>(
+			FMath::Max(1, (static_cast<int32>(SilhouettePeakValue) + 1) / 2));
+		int64 AmodalPixelCount = 0;
+		for (const FColor& Pixel : AmodalMask.AsBGRA8())
+		{
+			AmodalPixelCount += FMath::Max3(Pixel.R, Pixel.G, Pixel.B) >= SilhouetteThresholdValue ? 1 : 0;
+		}
+
 		const uint32 Id = static_cast<uint32>(Entry.InstanceId);
 		const FColor IdColor(Id & 0xFF, (Id >> 8) & 0xFF, (Id >> 16) & 0xFF, 255);
 		TArrayView64<const FColor> SourcePixels = ObjectMask.AsBGRA8();
 		TArrayView64<FColor> DestinationPixels = CompositeMask.AsBGRA8();
+		int64 VisiblePixelCount = 0;
 		for (int64 PixelIndex = 0; PixelIndex < SourcePixels.Num(); ++PixelIndex)
 		{
 			const FColor& Source = SourcePixels[PixelIndex];
-			// The target is authored as white and depth occluders as black. Require a
-			// true white response so tiny LDR/render-proxy residuals cannot relabel an
-			// occluder as the current instance.
-			if (FMath::Max3(Source.R, Source.G, Source.B) > 127)
+			if (FMath::Max3(Source.R, Source.G, Source.B) >= SilhouetteThresholdValue)
 			{
 				DestinationPixels[PixelIndex] = IdColor;
+				++VisiblePixelCount;
 			}
 		}
+		if (VisiblePixelCount > AmodalPixelCount)
+		{
+			OutError = FString::Printf(
+				TEXT("Visibility invariant failed for instance %d: visible=%lld amodal=%lld"),
+				Entry.InstanceId,
+				VisiblePixelCount,
+				AmodalPixelCount);
+			return false;
+		}
+		FInstanceVisibilityMeasurement& Measurement = VisibilityMeasurements.AddDefaulted_GetRef();
+		Measurement.InstanceId = Entry.InstanceId;
+		Measurement.ClassId = Entry.ClassId;
+		Measurement.ClassName = Entry.ClassName;
+		Measurement.VisiblePixelCount = VisiblePixelCount;
+		Measurement.AmodalPixelCount = AmodalPixelCount;
+		Measurement.SilhouettePeakValue = SilhouettePeakValue;
+		Measurement.SilhouetteThresholdValue = SilhouetteThresholdValue;
 
 	}
 
 	if (!FImageUtils::SaveImageByExtension(*MaskFilename, CompositeMask, 0))
 	{
 		OutError = FString::Printf(TEXT("PNG save failed for %s"), *MaskFilename);
+		return false;
+	}
+
+	TSharedRef<FJsonObject> VisibilityRoot = MakeShared<FJsonObject>();
+	VisibilityRoot->SetNumberField(TEXT("schema_version"), 1);
+	VisibilityRoot->SetStringField(TEXT("frame_key"), FrameStem);
+	VisibilityRoot->SetStringField(TEXT("placement_profile"), GetOcclusionProfileName(Sample, FrameIndex));
+	TArray<TSharedPtr<FJsonValue>> VisibilityInstances;
+	for (const FInstanceVisibilityMeasurement& Measurement : VisibilityMeasurements)
+	{
+		TSharedRef<FJsonObject> InstanceJson = MakeShared<FJsonObject>();
+		InstanceJson->SetNumberField(TEXT("instance_id"), Measurement.InstanceId);
+		InstanceJson->SetNumberField(TEXT("class_id"), Measurement.ClassId);
+		InstanceJson->SetStringField(TEXT("class_name"), Measurement.ClassName);
+		InstanceJson->SetNumberField(TEXT("visible_pixel_count"), static_cast<double>(Measurement.VisiblePixelCount));
+		InstanceJson->SetNumberField(TEXT("amodal_pixel_count"), static_cast<double>(Measurement.AmodalPixelCount));
+		InstanceJson->SetNumberField(TEXT("silhouette_peak_value"), Measurement.SilhouettePeakValue);
+		InstanceJson->SetNumberField(TEXT("silhouette_threshold_value"), Measurement.SilhouetteThresholdValue);
+		const double VisibleFraction = Measurement.AmodalPixelCount > 0
+			? static_cast<double>(Measurement.VisiblePixelCount) / static_cast<double>(Measurement.AmodalPixelCount)
+			: 0.0;
+		InstanceJson->SetNumberField(TEXT("visible_fraction"), VisibleFraction);
+		InstanceJson->SetNumberField(TEXT("occlusion_fraction"), 1.0 - VisibleFraction);
+		VisibilityInstances.Add(MakeShared<FJsonValueObject>(InstanceJson));
+	}
+	VisibilityRoot->SetArrayField(TEXT("instances"), VisibilityInstances);
+	FString VisibilityText;
+	const TSharedRef<TJsonWriter<>> VisibilityWriter = TJsonWriterFactory<>::Create(&VisibilityText);
+	if (!FJsonSerializer::Serialize(VisibilityRoot, VisibilityWriter)
+		|| !FFileHelper::SaveStringToFile(VisibilityText, *VisibilityFilename))
+	{
+		OutError = FString::Printf(TEXT("Visibility JSON save failed for %s"), *VisibilityFilename);
 		return false;
 	}
 

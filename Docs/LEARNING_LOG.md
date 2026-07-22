@@ -199,3 +199,27 @@ Temporarily move the mustard bottle so it occludes part of the soup can in one f
 ### Exercise result: active versus visible
 
 The user's variant placed the mustard bottle completely outside visible support. This exposed an overly strict validator assumption: metadata described five active actors, while only IDs 1/2/3/5 existed in the mask. The corrected contract keeps the mustard transform in metadata, records ID 4 as invisible, and emits no bbox for it. Manual capture accepts this; the automated smoke gate still requires every deliberately sampled object to exceed its visibility minimum.
+
+## 2026-07-22 — Milestone 4 controlled occlusion completed
+
+### Three files/functions to understand
+
+1. `ASWCaptureRig::ApplyFrameSample` maps `frame_index % 3` to deterministic lateral/depth placement profiles; it creates overlap without physics or shared tabletop footprints.
+2. `ASWCaptureRig::CaptureFrameIndexed` performs visible and amodal silhouette passes, composes exact IDs, and warms every visible scene material before recording RGB.
+3. `validate_run` in `run_validation.py` checks sidecar/mask equality, minimum visible support, maximum occlusion, profile coverage, and deterministic products; `coco_export.py` carries the audit fields into annotations.
+
+### Central invariant
+
+For each instance, `0 <= visible_pixel_count <= amodal_pixel_count`, the visible count exactly equals that ID's mask support, and bbox/COCO area remain functions only of visible mask pixels. A background material may have no annotation, but its rendered pixels must still be ready and reproducible.
+
+### Configuration entry point
+
+The batch seed and frame count remain on `SW_M1_CaptureRig`. The current three-profile spacings are explicit C++ constants in `ApplyFrameSample`: 18/10/12.75 cm laterally with 0/27/32 cm depth lanes. This is honest technical debt until header/UHT builds are safe enough to expose a preset Data Asset.
+
+### Failure mode: a valid label can accompany a bad training image
+
+A mask can be exact while a target is 88% hidden or the background renders through a grey fallback shader. The first failure needs visible/amodal measurement and a rejection threshold; the second needs scene-wide material readiness plus visual inspection. Annotation correctness alone does not prove useful RGB.
+
+### Exercise
+
+Using the accepted visibility sidecars, plot occlusion histograms separately for low, medium, and hard profiles. Predict how changing only hard lateral spacing from 12.75 to 13.5 cm changes the hard-band count and minimum visible pixels; do not change the generator until the prediction is written down.

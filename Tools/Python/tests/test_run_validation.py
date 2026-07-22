@@ -76,12 +76,22 @@ class RunValidationTests(unittest.TestCase):
                     (directory / f"{key}.json").write_text(f"metadata-{index}", encoding="utf-8")
                     (directory / f"{key}_rgb.png").write_bytes(f"rgb-{index}".encode())
                     (directory / f"{key}_mask.png").write_bytes(f"mask-{index}".encode())
+                    (directory / f"{key}_visibility.json").write_text(
+                        f"visibility-{index}", encoding="utf-8"
+                    )
 
             self.assertTrue(compare_deterministic_outputs(first, second)["identical"])
             (second / "frame_000001_mask.png").write_bytes(b"changed")
             comparison = compare_deterministic_outputs(first, second)
             self.assertFalse(comparison["identical"])
             self.assertEqual(comparison["mismatches"], ["frame_000001_mask.png"])
+
+            (second / "frame_000001_visibility.json").write_text("changed", encoding="utf-8")
+            comparison = compare_deterministic_outputs(first, second)
+            self.assertEqual(
+                comparison["mismatches"],
+                ["frame_000001_mask.png", "frame_000001_visibility.json"],
+            )
 
 
 if __name__ == "__main__":
