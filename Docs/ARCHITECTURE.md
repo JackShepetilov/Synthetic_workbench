@@ -128,8 +128,38 @@ occlusion = 1 - visible / amodal
       +--> COCO visibility audit fields
 ```
 
-The RGB frame remains the model input, the exact instance mask remains the annotation authority, and `frame_NNNNNN_visibility.json` is an audit product. It may reject an unusable sample but never replaces visible-mask bbox or area. The accepted lateral spacings are 18 cm (low), 10 cm (medium), and 12.75 cm (hard), with deterministic depth lanes.
+The RGB frame remains the model input, the exact instance mask remains the annotation authority, and `frame_NNNNNN_visibility.json` is an audit product. It may reject an unusable sample but never replaces visible-mask bbox or area. The M5 accepted lateral spacings are 18 cm (low), 12.75 cm (medium), and 13.5 cm (hard), with deterministic depth lanes.
 
 Before the first recorded RGB pass, the capture rig completes and streams materials for every visible mesh in the world, not only registered YCB objects. Background appearance is part of the model input distribution even though background meshes have no annotations.
 
 Transform arrays are serialized at `1e-6` precision. This is far below meaningful scene/camera precision and removes non-semantic quaternion-to-rotator noise around `1e-14` from the byte-reproducibility contract.
+
+## Milestone 5 dataset and detector contract
+
+```text
+versioned split config + three base seeds
+                  |
+                  v
+      disjoint deterministic frame seeds
+                  |
+                  v
+ Unreal RGB/mask/metadata/visibility runs
+                  |
+                  v
+ full external validation -> COCO per split
+                  |
+        +---------+----------+
+        |                    |
+      train               validation
+        |                    |
+        +--> optimize --> select best checkpoint
+                                  |
+                                  v
+                         one final synthetic test
+```
+
+`dataset_splits_m5.json` is frozen before training and its canonical SHA-256 is copied into the dataset report. Train, validation, and test output paths and every derived frame seed must be unique. A complete Unreal manifest is necessary but not sufficient: only `prepare_m5_dataset.py` can promote a run to training input after full pixel validation and COCO export.
+
+`CocoDetectionDataset` maps COCO `[x,y,width,height]` back to torchvision `[x1,y1,x2,y2]` tensors without inventing new annotations. `detector_training.py` replaces the ready-made detector head with six outputs, trains on synthetic train only, selects by validation mAP@0.5, and evaluates test once. `detection_metrics.py` performs auditable per-class greedy IoU matching and interpolated AP at IoU 0.5 without requiring `pycocotools`.
+
+GPU training seeds and input order are fixed, but torchvision's CUDA ROI Align backward has no deterministic implementation. Dataset generation remains byte-deterministic; training is reproducible at the experiment/configuration level, not promised bit-for-bit.

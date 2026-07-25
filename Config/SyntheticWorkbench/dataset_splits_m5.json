@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "dataset_name": "synthetic_workbench_m5_narrow_spacing_v3",
+  "renderer_variant": "narrow_v1",
+  "placement_policy": "rotating_three_object_measured_occlusion_v4",
+  "description": "Fixed synthetic-only splits for the first detector baseline. YCB-Video is excluded.",
+  "image_width": 640,
+  "image_height": 480,
+  "objects_per_frame": 3,
+  "class_ids": [1, 2, 3, 4, 5],
+  "splits": {
+    "train": {
+      "base_seed": 510001,
+      "frame_count": 1000,
+      "relative_output": "Saved/SyntheticWorkbench/M5/narrow_v3/train"
+    },
+    "validation": {
+      "base_seed": 520001,
+      "frame_count": 200,
+      "relative_output": "Saved/SyntheticWorkbench/M5/narrow_v3/validation"
+    },
+    "test": {
+      "base_seed": 530001,
+      "frame_count": 200,
+      "relative_output": "Saved/SyntheticWorkbench/M5/narrow_v3/test"
+    }
+  }
+}

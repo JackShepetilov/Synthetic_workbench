@@ -223,3 +223,29 @@ A mask can be exact while a target is 88% hidden or the background renders throu
 ### Exercise
 
 Using the accepted visibility sidecars, plot occlusion histograms separately for low, medium, and hard profiles. Predict how changing only hard lateral spacing from 12.75 to 13.5 cm changes the hard-band count and minimum visible pixels; do not change the generator until the prediction is written down.
+
+## 2026-07-25 — Milestone 5 frozen splits and detector baseline completed
+
+### Three files/functions to understand
+
+1. `dataset_splits.py::load_and_validate_split_config` freezes split identity, rejects duplicate outputs, and audits every derived frame seed for collisions.
+2. `prepare_m5_dataset.py` is the promotion gate from raw Unreal runs to training inputs: full validation first, then COCO export and an aggregate evidence report.
+3. `detector_training.py::train_detector` owns the ML experiment boundary: synthetic train optimization, validation-only checkpoint selection, one held-out synthetic test, timing, plots, and overlays.
+
+### Central invariant
+
+No frame may cross split boundaries, and no raw run may enter the DataLoader until RGB/mask/metadata/visibility validation and mask-derived COCO export pass. Test data may measure a frozen choice but may not influence that choice.
+
+### Configuration entry point
+
+`Config/SyntheticWorkbench/dataset_splits_m5.json` owns split seeds, counts, output paths, renderer variant, and stable class IDs. Training hyperparameters are explicit CLI arguments to `Tools/Python/train_detector.py`; the accepted run uses seed 550001, eight epochs, batch size 4, SGD learning rate 0.0025, and score threshold 0.5.
+
+### Failure mode: a small pilot hides tail risk
+
+The 50-frame M4 run suggested spacing 10 cm was safe, but 1,400 planned frames exposed 16 near-disappearing sugar boxes. Validation at scale is not bureaucracy: it samples the distribution tail. Versioned outputs and a fixed gate let the generator be tuned without silently mixing rejected and accepted frames.
+
+The previous exercise prediction was tested directly. Raising hard spacing from 12.75 to 13.5 cm changed the failing validation sample from 989 to 1,199 visible pixels while keeping useful hard/medium overlap; maximum accepted occlusion is 60.05%.
+
+### Exercise
+
+Without retraining, load `test_predictions.json` and sweep the score threshold from 0.30 to 0.90. Plot precision and recall, choose a threshold for a hypothetical warehouse system where missed detections cost five times more than false alarms, and justify the choice. Do not inspect or tune on real YCB-Video frames yet.

@@ -1,0 +1,68 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import torch
+from PIL import Image
+from torch.utils.data import Dataset
+from torchvision.transforms.functional import pil_to_tensor
+
+
+class CocoDetectionDataset(Dataset):
+    def __init__(self, split_directory: Path) -> None:
+        self.split_directory = split_directory.resolve()
+        annotation_path = self.split_directory / "annotations_coco.json"
+        if not annotation_path.is_file():
+            raise ValueError(f"COCO annotations not found: {annotation_path}")
+        document = json.loads(annotation_path.read_text(encoding="utf-8"))
+        self.images = sorted(document["images"], key=lambda item: int(item["id"]))
+        self.categories = {
+            int(item["id"]): str(item["name"]) for item in document["categories"]
+        }
+        if sorted(self.categories) != [1, 2, 3, 4, 5]:
+            raise ValueError("detector dataset requires stable class IDs [1,2,3,4,5]")
+        annotations_by_image: dict[int, list[dict]] = {
+            int(image["id"]): [] for image in self.images
+        }
+        for annotation in document["annotations"]:
+            annotations_by_image[int(annotation["image_id"])].append(annotation)
+        self.annotations_by_image = annotations_by_image
+
+    def __len__(self) -> int:
+        return len(self.images)
+
+    def image_path(self, index: int) -> Path:
+        return self.split_directory / str(self.images[index]["file_name"])
+
+    def __getitem__(self, index: int) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+        image_record = self.images[index]
+        image = Image.open(self.image_path(index)).convert("RGB")
+        image_tensor = pil_to_tensor(image).float().div_(255.0)
+
+        boxes: list[list[float]] = []
+        labels: list[int] = []
+        areas: list[float] = []
+        crowds: list[int] = []
+        for annotation in self.annotations_by_image[int(image_record["id"])]:
+            x, y, width, height = (float(value) for value in annotation["bbox"])
+            boxes.append([x, y, x + width, y + height])
+            labels.append(int(annotation["category_id"]))
+            areas.append(float(annotation["area"]))
+            crowds.append(int(annotation.get("iscrowd", 0)))
+
+        target = {
+            "boxes": torch.tensor(boxes, dtype=torch.float32).reshape(-1, 4),
+            "labels": torch.tensor(labels, dtype=torch.int64),
+            "image_id": torch.tensor(int(image_record["id"]), dtype=torch.int64),
+            "area": torch.tensor(areas, dtype=torch.float32),
+            "iscrowd": torch.tensor(crowds, dtype=torch.int64),
+        }
+        return image_tensor, target
+
+
+def detection_collate(
+    batch: list[tuple[torch.Tensor, dict[str, torch.Tensor]]],
+) -> tuple[tuple[torch.Tensor, ...], tuple[dict[str, torch.Tensor], ...]]:
+    images, targets = zip(*batch, strict=True)
+    return images, targets

@@ -108,8 +108,8 @@ def validate_run(run_directory: Path, write_outputs: bool = True) -> dict:
     instance_to_class: dict[int, int] = {}
     minimum_visible_pixels = int(config["minimum_visible_pixels"])
     expected_active_objects = int(config.get("active_objects_per_frame", 1))
-    requires_visibility = (
-        manifest.get("placement_policy") == "rotating_three_object_measured_occlusion_v2"
+    requires_visibility = str(manifest.get("placement_policy", "")).startswith(
+        "rotating_three_object_measured_occlusion_"
     )
     occlusion_band_counts = {
         "low_0_10": 0,

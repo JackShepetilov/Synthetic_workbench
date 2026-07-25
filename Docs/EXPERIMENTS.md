@@ -271,3 +271,38 @@ The user composed a manual frame with five active registry entries but no visibl
 - Generation time: run A 4,205.987 ms total / 84.120 ms mean; run B 4,229.536 ms total / 84.591 ms mean.
 - Low, medium (42.89%), and hard (48.28%) overlays were visually inspected on the persisted wood workbench.
 - Eleven external Python regression tests pass.
+
+## E-011 — Frozen synthetic splits and first detector baseline
+
+**Date:** 2026-07-25
+**Status:** Completed
+
+### Implementation
+
+- Added a versioned split config with base seeds 510001/520001/530001 and collision auditing.
+- Added idempotent Unreal batch orchestration, full multi-split validation/COCO export, a torchvision COCO dataset, Faster R-CNN training, direct AP@0.5 metrics, plots, and prediction overlays.
+- Added an engine-only safe lifecycle script and exercised three autonomous Editor start/stop cycles.
+- Downloaded the official torchvision checkpoint into ignored project-local cache; its SHA-256 is `907EA3F91FF92242BC1BAEA8049276A3E76BCA48CE7560BD268CC029F37977B5`.
+
+### Rejected attempts and diagnosis
+
+- Placement v2 (18/10/12.75 cm) passed the 50-frame M4 pilot but failed at scale: 16 sugar-box instances in medium scenes exceeded 70% occlusion; the worst was 94.52% occluded with 219 visible pixels.
+- Placement v3 raised medium spacing to 12.75 cm and removed those failures, but validation frame 149 had 989 visible sugar-box pixels in the hard profile.
+- Placement v4 raised only hard spacing to 13.5 cm. All planned seeds then passed with minimum 1,199 pixels and maximum 60.05% occlusion.
+- The first report aggregation used the nonexistent key `overlay_path`; the established frame validator returns `overlay`. No dataset regeneration was needed.
+- RGB gates at 2% white clipping and 250 Laplacian variance falsely rejected printed cracker-box whites and smooth mustard views. Calibration across 900 pilot objects and 4,200 generated objects justified 4%/100 while keeping the independent boundary gate.
+- Running the compile response file from `Engine/Binaries` could not resolve `CoreMinimal.h`. The response file's relative paths prove its intended working directory is `Engine/Source`; compile and link then exited 0.
+- Long Unreal Python calls returned MCP transport timeouts after work completed. Completion was never inferred from the timeout response; exact file counts and complete manifests were checked before validation.
+
+### Accepted evidence
+
+- Dataset config SHA-256: `73086563866fb4fba61257e53656ff6cd737db5bccf99e91d8af2de8535b7ba9`.
+- `narrow_v3`: 1,000/200/200 images, 4,200 annotations, five classes, full validation and COCO export.
+- Generation time: 229,328.374 ms total / 163.806 ms mean.
+- Occlusion bands: 4,015 low, 157 medium, 27 hard, one 60.05% sample; none exceeds 70%.
+- Sixteen Python regression tests pass.
+- Real CUDA batch-4 training step passed at 317 MB peak allocation.
+- Best checkpoint: epoch 1, SHA-256 `94493996FDF5267CC9F6C6AF2F29024A0B40A4009A583C4A29A36FBE0F3210F7`.
+- Synthetic test: mAP@0.5 1.000, precision 0.996678, recall 1.000, per-class AP@0.5 1.000, 600 TP / 2 FP / 0 FN.
+- Inference mean/median/p95: 14.732/14.926/15.795 ms/image on RTX 4050.
+- Final Unreal module SHA-256: `BF8EE76005580BB9530C016C16F2D17CF64A03C4A2C2198CD9B3A22C010D9033`.

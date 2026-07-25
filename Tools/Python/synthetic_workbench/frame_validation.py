@@ -7,10 +7,14 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-MAX_WHITE_CLIP_FRACTION = 0.02
+# Calibrated on all five YCB classes. Small white printed regions can legitimately
+# quantize to 255; broad overexposure still fails this per-instance fraction.
+MAX_WHITE_CLIP_FRACTION = 0.04
 MAX_NEAR_BLACK_FRACTION = 0.90
 MIN_OBJECT_LUMINANCE_P99 = 32.0
-MIN_INTERIOR_LAPLACIAN_VARIANCE = 250.0
+# Smooth molded surfaces (notably the mustard bottle) have little interior texture.
+# Keep a conservative blur floor and independently require a crisp mask boundary.
+MIN_INTERIOR_LAPLACIAN_VARIANCE = 100.0
 MIN_MASK_BOUNDARY_CONTRAST = 5.0
 
 
@@ -248,23 +252,24 @@ def validate_frame_file(metadata_path: Path, write_outputs: bool = True) -> dict
         quality = rgb_quality_metrics(rgb_array, id_map == instance_id)
         if quality["white_clip_fraction"] > MAX_WHITE_CLIP_FRACTION:
             raise ValueError(
-                f"instance {instance_id} white clipping exceeds {MAX_WHITE_CLIP_FRACTION:.1%}: "
+                f"{frame_key} instance {instance_id} white clipping exceeds "
+                f"{MAX_WHITE_CLIP_FRACTION:.1%}: "
                 f"{quality['white_clip_fraction']:.1%}"
             )
         luminance_p99 = float(quality["luminance_percentiles"]["p99"])
         if is_rgb_exposure_too_dark(quality):
             raise ValueError(
-                f"instance {instance_id} RGB exposure is too dark: "
+                f"{frame_key} instance {instance_id} RGB exposure is too dark: "
                 f"near-black={quality['black_clip_fraction']:.1%}, p99={luminance_p99:.1f}"
             )
         if quality["interior_laplacian_variance"] < MIN_INTERIOR_LAPLACIAN_VARIANCE:
             raise ValueError(
-                f"instance {instance_id} RGB texture sharpness is too low: "
+                f"{frame_key} instance {instance_id} RGB texture sharpness is too low: "
                 f"{quality['interior_laplacian_variance']}"
             )
         if quality["mask_boundary_luminance_contrast_mean"] < MIN_MASK_BOUNDARY_CONTRAST:
             raise ValueError(
-                f"instance {instance_id} RGB/mask boundary contrast is too low: "
+                f"{frame_key} instance {instance_id} RGB/mask boundary contrast is too low: "
                 f"{quality['mask_boundary_luminance_contrast_mean']}"
             )
         rgb_quality_by_instance[str(instance_id)] = quality

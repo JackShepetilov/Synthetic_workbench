@@ -1,8 +1,16 @@
 # Handoff
 
-## Current state — 2026-07-22
+## Current state — 2026-07-25
 
-Milestones 1 through 4 are complete and evidence-backed. The workspace is a UE 5.8 Blank C++ project with project-local VibeUE/MCP enabled. The live endpoint has successfully executed Unreal Python, API discovery, asset operations, capture, and validation.
+Milestones 1 through 5 are complete and evidence-backed. Milestone 5 freezes disjoint seed-derived train/validation/test splits, validates and exports them to COCO, trains a ready-made detector externally, and evaluates the selected checkpoint on held-out synthetic test images. The accepted dataset is under `Saved/SyntheticWorkbench/M5/narrow_v3`; the accepted training run is `Saved/SyntheticWorkbench/M5/fasterrcnn_mobilenet_v3_320_narrow_v3`.
+
+The accepted splits contain 1,000/200/200 images and 3,000/600/600 annotations. Split base seeds are 510001/520001/530001 and the split-config SHA-256 is `73086563866fb4fba61257e53656ff6cd737db5bccf99e91d8af2de8535b7ba9`. The final placement policy uses 18/12.75/13.5 cm low/medium/hard lateral spacing with 0/27/32 cm depth lanes. Minimum visible support is 1,199 pixels and maximum occlusion is 60.05%, both inside the fixed 1,000-pixel/70% gates.
+
+The detector is torchvision Faster R-CNN MobileNetV3-320-FPN with official COCO initialization and a new six-output classification head (background plus five YCB classes). It is therefore accurately described as **COCO-initialized, synthetic-only YCB fine-tuning**, not training from random weights. Best checkpoint selection used validation only. Held-out synthetic test results are mAP@0.5 `1.000`, precision `0.996678`, recall `1.000`, 600 TP / 2 FP / 0 FN, per-class AP@0.5 `1.000`, and mean/median/p95 inference `14.732/14.926/15.795 ms/image` on the RTX 4050.
+
+`Tools/Unreal/SafeEditorLifecycle.ps1` is the proven engine-only lifecycle path. It never enumerates or kills processes: stop saves dirty packages and calls `quit_editor`, then proves MCP shutdown and a closed project log; start refuses unless prior shutdown is proven and launches `UnrealEditor.exe` directly with the quoted project path and MCP flag. Three start/stop cycles completed autonomously during M5. `.cpp` compilation uses the existing response files from working directory `UE_5.8/Engine/Source`; using `Engine/Binaries` fails relative include resolution. Final module SHA-256 is `BF8EE76005580BB9530C016C16F2D17CF64A03C4A2C2198CD9B3A22C010D9033`.
+
+The workspace is a UE 5.8 Blank C++ project with project-local VibeUE/MCP enabled. The live endpoint has successfully executed Unreal Python, API discovery, asset operations, capture, and validation.
 
 Milestone 4 adds measured controlled occlusion and the narrow-render workbench baseline. Each active object has visible and amodal pixel support, exact visibility fractions, a sidecar audit, and COCO audit fields. The accepted placement uses low/medium/hard lateral spacings 18/10/12.75 cm. Scene-wide material readiness makes the saved wood surface survive cold restart instead of rendering a grey fallback.
 
@@ -75,15 +83,15 @@ py -3 Tools\Python\validate_run.py Saved\SyntheticWorkbench\Smoke\run_0007 --com
 
 ## Next milestone
 
-Milestone 5 is the first synthetic-only detector experiment: freeze seed-based train/validation/test split manifests, generate the narrow dataset at useful scale, train a ready-made detector externally, and report mAP@0.5, precision, recall, per-class AP, generation time, and inference time. Keep YCB-Video frames independent for later sim-to-real evaluation; do not tune on them.
+Milestone 6 is the first sim-to-real measurement. Freeze an independent real YCB-Video evaluation manifest before looking at detector results, map the five class IDs, run the accepted M5 checkpoint without tuning, and report real mAP@0.5/precision/recall/per-class AP. Then create a separately versioned domain-randomized synthetic training set and compare narrow versus randomized training under the same model/evaluation protocol.
 
 ## Known limitations
 
 - M4 placement remains deliberately kinematic. It now measures controlled low/medium/hard overlap, but physics settling and arbitrary clutter are not implemented.
 - Metadata stores camera pose as Unreal location plus pitch/yaw/roll, an extrinsic representation, but does not yet emit a matrix form.
 - Exact masks currently cost one silhouette render per object. Profile before scaling object counts.
-- RGB quality thresholds are calibrated for the current textured object/scale; make them scale/class-aware before accepting all five YCB classes.
-- COCO export is proven on the ten-frame smoke run, but no bulk train/validation dataset, detector training, real YCB-Video evaluation, or domain-randomization comparison has started.
+- RGB quality thresholds are calibrated across the current five classes at the present 640x480 scale. A 4% white-clip limit permits small printed white regions; a 100 Laplacian-variance floor plus an independent boundary-contrast gate avoids falsely rejecting smooth mustard-bottle views.
+- Bulk COCO generation and synthetic detector training are complete. Real YCB-Video evaluation and the narrow-versus-domain-randomization comparison have not started.
 - The machine's `Build.bat` / bundled-dotnet UBT launcher currently raises a GUI exception before writing a fresh UBT log. Do not use `BuildAndLaunchGame.ps1`, `Build.bat`, or `dotnet UnrealBuildTool.dll` in automation. The final M2 `.cpp` change was compiled and linked with MSVC using existing Unreal response files; header/UHT changes require a safe UBT repair first. See `AGENTS.md`.
 
 ## Accepted M3 evidence
@@ -121,4 +129,27 @@ Reproduce the M4 proof from `Tools/Python`:
 ```powershell
 py -3 -m unittest discover -s tests -v
 py -3 validate_run.py ../../Saved/SyntheticWorkbench/M4/accepted_050_a --compare ../../Saved/SyntheticWorkbench/M4/accepted_050_b
+```
+
+## Accepted M5 evidence
+
+- Accepted dataset: `Saved/SyntheticWorkbench/M5/narrow_v3`.
+- Dataset report: `Saved/SyntheticWorkbench/M5/dataset_report.json`.
+- Split sizes: 1,000 train / 200 validation / 200 test; 4,200 total annotations; all five classes have 120 test instances.
+- Total recorded generation time: 229.328 s; mean 163.806 ms/frame, including cold/resource-readiness outliers.
+- Occlusion bands: 4,015 low, 157 medium, 27 hard, 1 at 60.05%; no sample exceeds the 70% gate.
+- Sixteen external Python regression tests pass.
+- Accepted training output: `Saved/SyntheticWorkbench/M5/fasterrcnn_mobilenet_v3_320_narrow_v3`.
+- Best checkpoint SHA-256: `94493996FDF5267CC9F6C6AF2F29024A0B40A4009A583C4A29A36FBE0F3210F7`; best epoch 1.
+- Synthetic test: mAP@0.5 1.000, precision 0.996678, recall 1.000, two false positives, zero false negatives, per-class AP@0.5 1.000.
+- Mean/median/p95 inference time: 14.732/14.926/15.795 ms/image on CUDA, evaluation batch size 2.
+- Representative dataset overlays, prediction overlays, training curve, and per-class AP plot were visually inspected.
+
+Reproduce the M5 validation and training:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path Tools\Python).Path
+py -3 Tools\Python\prepare_m5_splits.py --config Config\SyntheticWorkbench\dataset_splits_m5.json --output Saved\SyntheticWorkbench\M5\split_plan.json
+py -3 Tools\Python\prepare_m5_dataset.py --config Config\SyntheticWorkbench\dataset_splits_m5.json --project-root .
+py -3 Tools\Python\train_detector.py --train Saved\SyntheticWorkbench\M5\narrow_v3\train --validation Saved\SyntheticWorkbench\M5\narrow_v3\validation --test Saved\SyntheticWorkbench\M5\narrow_v3\test --output Saved\SyntheticWorkbench\M5\fasterrcnn_mobilenet_v3_320_narrow_v3
 ```

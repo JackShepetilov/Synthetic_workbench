@@ -650,7 +650,7 @@ void ASWCaptureRig::ApplyFrameSample(const FSWFrameRandomizationSample& Sample)
 	const FVector ScreenRight(-FMath::Sin(AzimuthRadians), FMath::Cos(AzimuthRadians), 0.0f);
 	const FVector ViewDepth(FMath::Cos(AzimuthRadians), FMath::Sin(AzimuthRadians), 0.0f);
 	const int32 OcclusionPattern = Sample.FrameIndex % 3;
-	const float LateralSpacingCm = OcclusionPattern == 0 ? 18.0f : (OcclusionPattern == 1 ? 10.0f : 12.75f);
+	const float LateralSpacingCm = OcclusionPattern == 0 ? 18.0f : (OcclusionPattern == 1 ? 12.75f : 13.5f);
 	const float DepthSpacingCm = OcclusionPattern == 0 ? 0.0f : (OcclusionPattern == 1 ? 27.0f : 32.0f);
 	const float LateralJitterCm = OcclusionPattern == 0 ? 1.5f : (OcclusionPattern == 1 ? 1.0f : 0.75f);
 
@@ -716,7 +716,7 @@ bool ASWCaptureRig::WriteRunManifest(
 	Root->SetBoolField(TEXT("generation_time_is_operational_metadata"), true);
 	Root->SetStringField(TEXT("placement_policy"), CaptureObjects.Num() == 1
 		? TEXT("single_object_uniform_xy_yaw")
-		: TEXT("rotating_three_object_measured_occlusion_v2"));
+		: TEXT("rotating_three_object_measured_occlusion_v4"));
 
 	TArray<TSharedPtr<FJsonValue>> ClassCatalog;
 	TSet<int32> CatalogClassIds;

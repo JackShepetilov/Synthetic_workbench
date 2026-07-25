@@ -35,4 +35,6 @@ Depth, normals, optical flow, 6DoF pose estimation, packaged generation, Unreal 
 
 ## Current milestone
 
-Milestone 4 is complete: the five-class narrow-render generator now produces controlled low/medium/hard occlusion profiles, measures visible versus amodal support, validates a 70% maximum training occlusion and 1,000-pixel minimum, exports audited COCO annotations, and survives a cold Editor restart without mask or background-material fallbacks. Two accepted 50-frame runs from seed `12345` are byte-identical across metadata, RGB, mask, and visibility products. The next milestone creates fixed train/validation/test split manifests and trains the first synthetic-only detector before independent YCB-Video evaluation.
+Milestone 5 is complete. Frozen seeds produced independent narrow-render splits of 1,000 train, 200 validation, and 200 test images with 4,200 validated mask-derived annotations. A COCO-initialized Faster R-CNN MobileNetV3-320-FPN was fine-tuned only on the synthetic train split; its best epoch reached synthetic test mAP@0.5 `1.000`, precision `0.9967`, recall `1.000`, and mean RTX 4050 inference time `14.7 ms/image`. These numbers prove the pipeline and synthetic-domain learnability, not sim-to-real transfer.
+
+Milestone 6 must evaluate the frozen detector on independent real YCB-Video frames, then generate a separately versioned domain-randomized synthetic variant and compare both training regimes without tuning on the real test set.

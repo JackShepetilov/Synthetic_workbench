@@ -173,3 +173,39 @@ Call `EnsureIsComplete`, request mip residency, and dirty render state for mater
 **Status:** Accepted — 2026-07-22
 
 Save and close with Unreal MCP (`save_dirty_packages`, then `quit_editor`), verify the MCP endpoint is offline, install a compiled DLL, and launch `UnrealEditor.exe` directly with the quoted `.uproject` path and `-ModelContextProtocolStartServer`. Never enumerate or kill processes. If MCP disappears before shutdown is requested, require a user-confirmed normal close.
+
+## D-030 — Freeze disjoint splits before model evaluation
+
+**Status:** Accepted — 2026-07-25
+
+Keep train/validation/test base seeds, frame counts, and output directories in `dataset_splits_m5.json`. Audit every derived frame seed for cross-split collisions and record the canonical configuration hash. Validation selects checkpoints; test is evaluated once after selection. Real YCB-Video remains outside all M5 tuning.
+
+## D-031 — COCO-initialized ready-made detector as the first baseline
+
+**Status:** Accepted — 2026-07-25
+
+Use torchvision Faster R-CNN MobileNetV3-320-FPN with official COCO weights and replace its classification head with background plus the five stable YCB classes. Fine-tune using synthetic YCB frames only. Describe the result as COCO-initialized synthetic-only fine-tuning so generic real-image pretraining is not hidden.
+
+## D-032 — Direct, auditable AP@0.5 evaluation
+
+**Status:** Accepted — 2026-07-25
+
+Use class-wise greedy score-ordered IoU matching at threshold 0.5, interpolated precision-recall AP, and explicit score-threshold precision/recall. Keep the implementation dependency-light and unit-test perfect predictions plus high-confidence false positives. This first baseline does not claim COCO mAP@[.5:.95].
+
+## D-033 — Calibrate RGB gates across object appearance
+
+**Status:** Accepted — 2026-07-25
+
+Use a 4% all-channel white-clip limit and a 100 interior Laplacian-variance floor plus the independent boundary-contrast gate. A 2% clip limit falsely rejected small printed white regions on the cracker box; a 250 sharpness floor falsely rejected visibly sharp but smooth mustard-bottle views. Quality gates must detect image failure rather than texture identity.
+
+## D-034 — Version placement changes and never mix rejected runs
+
+**Status:** Accepted — 2026-07-25
+
+Large-scale validation exposed failures missed by the 50-frame pilot. Version placement policy and output directory after every spacing change. The M5 accepted policy is v4 with low/medium/hard lateral spacing 18/12.75/13.5 cm. Preserve earlier `narrow`/`narrow_v2` runs as rejected evidence; only `narrow_v3` is training input.
+
+## D-035 — Prove the engine-only lifecycle before relaunch
+
+**Status:** Accepted — 2026-07-25
+
+Stop through Unreal MCP by saving dirty packages and calling `quit_editor`, then require both MCP-offline state and a normal project-log closure. Start only after that proof, directly invoking the quoted `.uproject` with `-ModelContextProtocolStartServer`. Never enumerate or kill processes. For `.cpp`-only builds, run existing MSVC response files from `UE_5.8/Engine/Source`, whose relative include/library paths are authored for that working directory.
