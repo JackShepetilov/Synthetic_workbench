@@ -306,3 +306,44 @@ The user composed a manual frame with five active registry entries but no visibl
 - Synthetic test: mAP@0.5 1.000, precision 0.996678, recall 1.000, per-class AP@0.5 1.000, 600 TP / 2 FP / 0 FN.
 - Inference mean/median/p95: 14.732/14.926/15.795 ms/image on RTX 4050.
 - Final Unreal module SHA-256: `BF8EE76005580BB9530C016C16F2D17CF64A03C4A2C2198CD9B3A22C010D9033`.
+
+## E-012 — Frozen real evaluation and paired domain-randomized comparison
+
+**Date:** 2026-08-02
+**Status:** Completed
+
+### Implementation
+
+- Froze all 900 official BOP19 YCB-V keyframes from 12 real scenes before inference. The manifest contains 1,498 target annotations and 75 target-empty frames; every evaluation box is recomputed from an official visible-instance mask.
+- Built paired `narrow_v1` and `domain_randomized_v4` datasets with identical seeds 510001/520001/530001, 1,000/200/200 images, three active objects, camera/object transforms, instance masks, visibility sidecars, and mask-derived COCO labels.
+- Randomized only deterministic photometric formation: white balance/tint, saturation, contrast, gamma, movable fill colour/intensity, and transient table roughness.
+- Trained two COCO-initialized Faster R-CNN MobileNetV3-320-FPN detectors with the same seed, optimizer, eight epochs, batch sizes, threshold, and validation-only checkpoint selection.
+- Evaluated both frozen checkpoints on the same real manifest without threshold tuning or real-image fine-tuning, then generated representative/failure overlays and a per-class comparison plot.
+
+### Rejected attempts and diagnosis
+
+- Domain v1 scored real mAP@0.5 `0.576122` but used different geometry seeds, so the apparent gain is rejected as confounded.
+- Domain v2/v3 and the first v4 full run exposed cold/warm mask-boundary instability. Exact audit localized 24,908 differing train pixels primarily to the cracker box; 161/3,000 object boxes shifted by one pixel.
+- Live asset inspection proved only `SM_003_CrackerBox` had Nanite enabled. Disabling it through Unreal's `StaticMeshEditorSubsystem`, saving, cold-reloading, and repeating independent probes restored byte-exact masks. All five accepted YCB meshes now use the same non-Nanite raster path.
+- One overlong 1,600-frame Editor session ended with `DXGI_ERROR_DEVICE_RESET`. The incomplete 214-frame run was preserved as rejected evidence. Accepted generation uses bounded sessions with normal MCP save/quit and safe direct restarts.
+- Long `execute_python_code` calls can return an MCP 30-second timeout after Unreal completes the synchronous UFunction. Completion is accepted only from complete manifests, file counts, logs, and external validation—not the transport label.
+
+### Accepted dataset evidence
+
+- Narrow config SHA-256: `188E37A6627684030927B131D0E7CF1C3656E85E14C208812111A03CFF619799`.
+- Domain config SHA-256: `3C203E96D196AC708C56D2B16CF30EE40DB3CEC73DEFEDFD5461787CFCC533B9`.
+- Each renderer contains 1,000/200/200 images and 3,000/600/600 annotations across five classes.
+- Pair audits: 1,400/1,400 common metadata matches, exact mask matches, and exact visibility matches; RGB differs in 1,400/1,400 pairs.
+- Narrow generation: 134,564.961 ms total / 96.118 ms mean. Domain generation: 126,184.844 ms total / 90.132 ms mean.
+- Two independent 10-frame post-fix cold/warm runs are byte-identical within each renderer and exact across paired masks.
+
+### Training and real evaluation evidence
+
+- Narrow checkpoint SHA-256 `B769607704E139F02111C81C398914E5D1473DEAF57919B7BFA78FF0266E23D8`; best epoch 1; synthetic test mAP@0.5 `1.000`, precision `0.996678`, recall `1.000`.
+- Domain checkpoint SHA-256 `BD934509C5FEBAFCD4C9D182B016B1C148FDFBB6F974AE6EC1A5A975F4DBDF2F`; best epoch 6; synthetic test mAP@0.5 `1.000`, precision `0.998336`, recall `1.000`.
+- Frozen real manifest SHA-256: `0A7B26268A1C9A0A6F8EC2B52152D97F5A5292C4FC8ED44345DE59E61CF44CDB`.
+- Narrow real: mAP@0.5 `0.528276`, precision `0.279233`, recall `0.583445`, 874 TP / 2,256 FP / 624 FN, mean inference `14.089 ms/image`.
+- Domain real: mAP@0.5 `0.523298`, precision `0.265620`, recall `0.587450`, 880 TP / 2,433 FP / 618 FN, mean inference `13.888 ms/image`.
+- Domain deltas: mAP `-0.004978`, precision `-0.013613`, recall `+0.004005`. Per-class AP deltas: cracker `+0.025611`, sugar `-0.110452`, soup `+0.094506`, mustard `-0.002078`, drill `-0.032478`.
+- Visual inspection confirms the measured domain gap: real mugs/cans/tools receive confident wrong YCB labels, especially under clutter, noise, and overexposure. The comparison plot correctly reflects mixed per-class effects.
+- CUDA warns that ROI Align backward has no deterministic implementation in this build. Seed, data order, initialization, and budget are controlled, but training is not claimed byte-deterministic.

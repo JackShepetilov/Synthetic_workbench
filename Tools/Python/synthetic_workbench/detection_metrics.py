@@ -150,3 +150,48 @@ def evaluate_detection_records(
         "false_negatives": global_support - global_tp,
         "per_class": per_class,
     }
+
+
+def per_image_detection_errors(
+    prediction: dict,
+    truth: dict,
+    class_ids: list[int],
+    iou_threshold: float = 0.5,
+    score_threshold: float = 0.5,
+) -> dict[str, int]:
+    predicted_boxes = np.asarray(prediction["boxes"], dtype=np.float64).reshape(-1, 4)
+    predicted_labels = np.asarray(prediction["labels"], dtype=np.int64)
+    predicted_scores = np.asarray(prediction["scores"], dtype=np.float64)
+    truth_boxes = np.asarray(truth["boxes"], dtype=np.float64).reshape(-1, 4)
+    truth_labels = np.asarray(truth["labels"], dtype=np.int64)
+    true_positives = 0
+    false_positives = 0
+    false_negatives = 0
+    for class_id in class_ids:
+        class_truth = truth_boxes[truth_labels == class_id]
+        matched = np.zeros(len(class_truth), dtype=bool)
+        prediction_indices = np.where(
+            (predicted_labels == class_id) & (predicted_scores >= score_threshold)
+        )[0]
+        prediction_indices = prediction_indices[
+            np.argsort(predicted_scores[prediction_indices])[::-1]
+        ]
+        for prediction_index in prediction_indices:
+            if len(class_truth) == 0:
+                false_positives += 1
+                continue
+            overlaps = box_iou_xyxy(
+                predicted_boxes[prediction_index].reshape(1, 4), class_truth
+            )[0]
+            best_index = int(np.argmax(overlaps))
+            if overlaps[best_index] >= iou_threshold and not matched[best_index]:
+                matched[best_index] = True
+                true_positives += 1
+            else:
+                false_positives += 1
+        false_negatives += int((~matched).sum())
+    return {
+        "true_positives": true_positives,
+        "false_positives": false_positives,
+        "false_negatives": false_negatives,
+    }

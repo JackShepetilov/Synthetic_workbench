@@ -1,0 +1,26 @@
+{
+  "schema_version": 2,
+  "dataset_name": "synthetic_workbench_m6_narrow_control_v4_explicit_mask_proxy_warmup",
+  "renderer_variant": "narrow_v1",
+  "placement_policy": "rotating_three_object_measured_occlusion_v4",
+  "mask_proxy_warmup_policy": "frame_zero_all_registered_target_and_occluder_roles",
+  "objects_per_frame": 3,
+  "class_ids": [1, 2, 3, 4, 5],
+  "splits": {
+    "train": {
+      "base_seed": 510001,
+      "frame_count": 1000,
+      "relative_output": "Saved/SyntheticWorkbench/M6/narrow_control_v4/train"
+    },
+    "validation": {
+      "base_seed": 520001,
+      "frame_count": 200,
+      "relative_output": "Saved/SyntheticWorkbench/M6/narrow_control_v4/validation"
+    },
+    "test": {
+      "base_seed": 530001,
+      "frame_count": 200,
+      "relative_output": "Saved/SyntheticWorkbench/M6/narrow_control_v4/test"
+    }
+  }
+}

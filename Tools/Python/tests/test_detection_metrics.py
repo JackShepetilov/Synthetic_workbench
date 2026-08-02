@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import unittest
 
-from synthetic_workbench.detection_metrics import evaluate_detection_records
+from synthetic_workbench.detection_metrics import (
+    evaluate_detection_records,
+    per_image_detection_errors,
+)
 
 
 class DetectionMetricTests(unittest.TestCase):
@@ -43,6 +46,23 @@ class DetectionMetricTests(unittest.TestCase):
         self.assertEqual(result["precision"], 0.5)
         self.assertEqual(result["recall"], 1.0)
         self.assertEqual(result["per_class"]["1"]["ap50"], 0.5)
+
+    def test_per_image_errors_match_one_box_and_count_duplicates(self) -> None:
+        truth = {
+            "image_id": 7,
+            "boxes": [[10, 10, 30, 30], [50, 50, 70, 70]],
+            "labels": [1, 2],
+        }
+        prediction = {
+            "image_id": 7,
+            "boxes": [[10, 10, 30, 30], [11, 11, 29, 29], [100, 100, 120, 120]],
+            "labels": [1, 1, 2],
+            "scores": [0.99, 0.90, 0.80],
+        }
+        self.assertEqual(
+            per_image_detection_errors(prediction, truth, [1, 2]),
+            {"true_positives": 1, "false_positives": 2, "false_negatives": 1},
+        )
 
 
 if __name__ == "__main__":

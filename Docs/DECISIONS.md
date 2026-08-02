@@ -209,3 +209,39 @@ Large-scale validation exposed failures missed by the 50-frame pilot. Version pl
 **Status:** Accepted — 2026-07-25
 
 Stop through Unreal MCP by saving dirty packages and calling `quit_editor`, then require both MCP-offline state and a normal project-log closure. Start only after that proof, directly invoking the quoted `.uproject` with `-ModelContextProtocolStartServer`. Never enumerate or kill processes. For `.cpp`-only builds, run existing MSVC response files from `UE_5.8/Engine/Source`, whose relative include/library paths are authored for that working directory.
+
+## D-036 — Freeze real YCB-V selection before detector inference
+
+**Status:** Accepted — 2026-08-02
+
+Use all 900 official BOP19 YCB-V keyframes across the twelve real test scenes, including 75 frames with no target-class annotation. Build target boxes and areas from BOP visible-instance masks, map only the five fixed Synthetic Workbench classes, and freeze the manifest hash before running any checkpoint. BOP listed boxes and visible-pixel counts are audit references, not annotation authorities.
+
+## D-037 — Domain randomization changes recorded RGB formation, never labels
+
+**Status:** Accepted — 2026-08-02
+
+Keep geometry, camera, exact instance masks, COCO conversion, dataset size, model recipe, and real manifest comparable to the narrow baseline. `domain_randomized_v1` varies only deterministic frame-seed-derived white balance, saturation, contrast, gamma, movable shadowless fill-light colour/intensity, and transient table roughness. Temporal effects, blur, stationary key-light mutation, and unlabeled occluding geometry remain forbidden. Every applied value is serialized in frame metadata.
+
+## D-038 — Isolate both Editor-startup dotnet launch paths
+
+**Status:** Accepted — 2026-08-02
+
+UE 5.8 has two independent startup paths that invoke the broken dotnet host on this machine. `FTurnkeySupportModule::UpdateSdkInfo` is suppressed by `-unattended`; `TargetPlatformManagerModule::LaunchUBTValidatePlatformsProc` separately calls `Build.bat -Mode=ValidatePlatforms` unless engine-owned environment variable `UE_SKIP_UBT_SDK_SETUP=1` is present. Automated GUI launch must run outside the filesystem sandbox with both guards, then reject the session unless the new project log proves no Turnkey detection, no `Launching UnrealBuildTool`, and a valid Zen data path. Keep the exact process handle returned by the launch and terminate only that owned instance if MCP startup fails, so aborting the controller cannot leave a hidden Editor.
+
+## D-039 — Disable Nanite for exact low-poly annotation silhouettes
+
+**Status:** Accepted — 2026-08-02
+
+Keep Nanite disabled on all five low-poly YCB meshes used by the instance-mask renderer. The cracker box was the only Nanite-enabled import and produced session-dependent one-pixel cluster-raster boundaries: 510/1,000 paired train masks differed, primarily on instance 1. Disabling Nanite through `StaticMeshEditorSubsystem`, saving the asset, cold-reloading it, and repeating two independent narrow/domain probes restored byte-exact RGB/mask/metadata repetition and exact narrow/domain masks. Nanite provides no useful geometric benefit for these small source meshes and violates the stronger annotation determinism requirement.
+
+## D-040 — Treat fixed three-object scenes as the controlled baseline, not deployment coverage
+
+**Status:** Accepted limitation — 2026-08-02
+
+Milestone 6 keeps exactly three active targets per synthetic frame so renderer A/B geometry remains tightly controlled. Faster R-CNN does not impose a three-detection output count, but fixed cardinality is still a learnable dataset correlation and provides no target-empty negative training images. The next dataset version should deterministically sample zero through five active targets, include explicit empty frames, balance per-class exposure, and report metrics by target count. Do not mix that geometry-policy change into the completed M6 renderer comparison.
+
+## D-041 — Report domain-randomization v4 as a measured negative overall result
+
+**Status:** Accepted — 2026-08-02
+
+On the frozen 900-image real manifest, domain randomization v4 changes mAP@0.5 from `0.528276` to `0.523298` (`-0.004978`), precision from `0.279233` to `0.265620`, and recall from `0.583445` to `0.587450`. It improves cracker-box and soup-can AP but hurts sugar-box and power-drill AP. Preserve this result without tuning on the real set. The correct conclusion is that this broad photometric policy is not uniformly beneficial; the next experiment should isolate factors and add scene/cardinality diversity rather than intensify all photometric ranges together.

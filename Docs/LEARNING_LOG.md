@@ -249,3 +249,31 @@ The previous exercise prediction was tested directly. Raising hard spacing from 
 ### Exercise
 
 Without retraining, load `test_predictions.json` and sweep the score threshold from 0.30 to 0.90. Plot precision and recall, choose a threshold for a hypothetical warehouse system where missed detections cost five times more than false alarms, and justify the choice. Do not inspect or tune on real YCB-Video frames yet.
+
+## 2026-08-02 — Milestone 6 sim-to-real experiment completed
+
+### Three files/functions to understand
+
+1. `real_evaluation.py::prepare_real_manifest` freezes the real-image population and rebuilds target boxes from official visible masks before any checkpoint is evaluated.
+2. `paired_renderer_audit.py::audit_paired_renderers` proves the narrow/domain experiment shares seeds, camera/object state, exact masks, visibility, and common metadata while requiring every RGB pair to differ.
+3. `checkpoint_evaluation.py::evaluate_checkpoint_on_manifest` loads one frozen checkpoint, performs inference on the unchanged manifest, computes AP@0.5/precision/recall/per-class AP and timing, and writes representative plus failure-ranked overlays.
+
+### Central invariant
+
+The renderer comparison may change recorded RGB formation only. For each paired frame, geometry, camera, class/instance identity, visible mask support, visibility measurements, and mask-derived detection targets are identical. The real manifest and score threshold are frozen before either accepted checkpoint is inspected.
+
+### Configuration entry points
+
+`dataset_splits_m6_narrow_control.json` and `dataset_splits_m6_domain.json` own paired synthetic identities; `real_evaluation_m6.json` owns the real class mapping, thresholds, batch size, and overlay counts. Training hyperparameters remain explicit CLI inputs to `train_detector.py`.
+
+### Failure mode: a visually negligible raster difference can confound an A/B dataset
+
+The cracker box was the only Nanite-enabled mesh. Its clustered raster path shifted thin silhouette boundaries across cold sessions, changing 510/1,000 train masks and 161 detection boxes by one pixel even though transforms matched. A ten-frame warm smoke hid the problem. Full pair auditing, per-instance localization, live Nanite inspection, asset save, and cold-restart repetition were needed to prove the fix. The lesson is that semantic equality of seeds is not evidence of label equality; compare the final labels themselves.
+
+### What the real result means
+
+Photometric randomization v4 is not uniformly useful. It improves soup-can and cracker-box AP but reduces sugar-box and drill AP, leaving overall mAP slightly below narrow. This suggests targeted factor ablations and broader scene/cardinality coverage are more valuable than simply widening every photometric range.
+
+### Exercise
+
+Design—but do not yet implement—a deterministic object-count schedule for 1,000 training frames covering 0–5 targets. Specify the percentage for each count, how empty frames contribute no COCO annotations, how class exposure stays balanced, and which metrics you would report by target count. Keep the schedule independent from the renderer randomization stream.

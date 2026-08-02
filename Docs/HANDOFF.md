@@ -1,6 +1,18 @@
 # Handoff
 
-## Current state — 2026-07-25
+## Current state — 2026-08-02
+
+Milestone 6 is complete and evidence-backed. The project now measures sim-to-real performance on a frozen 900-image real YCB-V benchmark and compares paired narrow versus domain-randomized synthetic training. The accepted real manifest SHA-256 is `0A7B26268A1C9A0A6F8EC2B52152D97F5A5292C4FC8ED44345DE59E61CF44CDB`; it includes 1,498 target annotations and 75 target-empty images.
+
+The accepted paired datasets are `Saved/SyntheticWorkbench/M6/narrow_control_v4` and `Saved/SyntheticWorkbench/M6/domain_randomized_v4`. Each has 1,000/200/200 images and 4,200 total annotations. Across all 1,400 corresponding frames, common metadata, exact instance masks, and visibility sidecars match; RGB differs in every pair. The cracker-box import was the only Nanite-enabled YCB mesh and caused session-dependent one-pixel mask boundaries. Nanite is now disabled on all five simple YCB meshes, with two independent cold/warm deterministic probes proving the correction.
+
+The narrow checkpoint scores real mAP@0.5 `0.528276`, precision `0.279233`, and recall `0.583445`. Domain randomization v4 scores mAP@0.5 `0.523298`, precision `0.265620`, and recall `0.587450`. The policy therefore does not improve overall real mAP; it helps cracker box and tomato soup can but hurts sugar box and power drill. This measured negative overall result is accepted and documented instead of being tuned away on the real test set.
+
+The next dataset iteration should address the user's cardinality observation: fixed three-object scenes are valid for the completed renderer A/B control but are not adequate deployment coverage. Add deterministic 0–5 object counts, target-empty negative training frames, balanced class exposure, and metrics grouped by target count. Keep this as a new version so the M6 comparison remains reproducible.
+
+The safe Editor lifecycle is now autonomous for normal operation. Startup uses `-unattended` plus child-scoped `UE_SKIP_UBT_SDK_SETUP=1`, rejects Turnkey/UBT/invalid-Zen logs, and never enumerates processes. Normal stop saves through MCP and waits for log closure. After a logged GPU device reset, a restart is allowed only when MCP is offline and both the project log and module DLL are exclusively released.
+
+## Previous state — Milestones 1–5
 
 Milestones 1 through 5 are complete and evidence-backed. Milestone 5 freezes disjoint seed-derived train/validation/test splits, validates and exports them to COCO, trains a ready-made detector externally, and evaluates the selected checkpoint on held-out synthetic test images. The accepted dataset is under `Saved/SyntheticWorkbench/M5/narrow_v3`; the accepted training run is `Saved/SyntheticWorkbench/M5/fasterrcnn_mobilenet_v3_320_narrow_v3`.
 
@@ -18,7 +30,7 @@ Milestone 3 expands the scene registry to all five selected YCB classes and emit
 
 Milestone 2 adds a deterministic ten-frame batch contract. `BatchBaseSeed` and `frame_index` derive an independent `frame_seed`; C++ samples object pose, camera orbit/FOV, and fill intensity, captures indexed RGB/mask/JSON products, and writes operational timings to `run_manifest.json`. External Python validates the whole run and compares SHA-256 hashes for deterministic source products. The accepted proof is `run_0007` versus `run_0008`: all 20 frames validate and all 30 compared RGB/mask/metadata products are byte-identical.
 
-Only `003_cracker_box` has been imported, as intended by the spike. Direct OBJ import was rejected because Unreal interpreted metre coordinates as centimetres. The accepted asset comes from the versioned Blender normalizer and has Unreal bounds `7.180001 × 16.403601 × 21.343700 cm`, bottom-centre pivot, texture/material, and coherent UV0.
+All five selected YCB objects are imported through the versioned Blender normalizer. The initial `003_cracker_box` spike rejected direct OBJ import because Unreal interpreted metre coordinates as centimetres; the accepted normalized cracker has bounds `7.180001 × 16.403601 × 21.343700 cm`, bottom-centre pivot, texture/material, coherent UV0, and Nanite disabled for deterministic masks.
 
 The level `/Game/SyntheticWorkbench/Levels/L_M1_Capture` contains the accepted object, tabletop, fixed neutral lighting, and `SW_M1_CaptureRig`. The C++ rig emits synchronized RGB, exact instance-ID mask, and metadata. RGB now uses manual exposure, deterministic 2× spatial supersampling with Cubic Mitchell downsampling, no temporal/cinematic blur, and an explicit shader/texture readiness barrier. External Python validates the bundle, computes a visible-pixel bbox, measures ROI photometric quality, and writes annotations plus overlay.
 
@@ -83,7 +95,7 @@ py -3 Tools\Python\validate_run.py Saved\SyntheticWorkbench\Smoke\run_0007 --com
 
 ## Next milestone
 
-Milestone 6 is the first sim-to-real measurement. Freeze an independent real YCB-Video evaluation manifest before looking at detector results, map the five class IDs, run the accepted M5 checkpoint without tuning, and report real mAP@0.5/precision/recall/per-class AP. Then create a separately versioned domain-randomized synthetic training set and compare narrow versus randomized training under the same model/evaluation protocol.
+Milestone 7 should improve data-distribution coverage without invalidating the completed M6 renderer A/B. Add a new deterministic 0–5 target-count policy with explicit target-empty frames and balanced class exposure, then report real metrics grouped by target count. In parallel, replace the broad photometric bundle with one-factor ablations so the sugar-box/drill regressions can be attributed rather than guessed.
 
 ## Known limitations
 
@@ -91,7 +103,9 @@ Milestone 6 is the first sim-to-real measurement. Freeze an independent real YCB
 - Metadata stores camera pose as Unreal location plus pitch/yaw/roll, an extrinsic representation, but does not yet emit a matrix form.
 - Exact masks currently cost one silhouette render per object. Profile before scaling object counts.
 - RGB quality thresholds are calibrated across the current five classes at the present 640x480 scale. A 4% white-clip limit permits small printed white regions; a 100 Laplacian-variance floor plus an independent boundary-contrast gate avoids falsely rejecting smooth mustard-bottle views.
-- Bulk COCO generation and synthetic detector training are complete. Real YCB-Video evaluation and the narrow-versus-domain-randomization comparison have not started.
+- M6 uses exactly three synthetic targets per frame. This is a controlled renderer baseline, not deployment coverage; it contains no target-empty training frames.
+- Domain randomization v4 is a measured negative overall result, not a general proof that randomization is ineffective. Its coupled factors require separate ablations.
+- The installed CUDA ROI Align backward kernel is not byte-deterministic; seeds and experiment inputs are controlled, but training checkpoints are not claimed bitwise reproducible.
 - The machine's `Build.bat` / bundled-dotnet UBT launcher currently raises a GUI exception before writing a fresh UBT log. Do not use `BuildAndLaunchGame.ps1`, `Build.bat`, or `dotnet UnrealBuildTool.dll` in automation. The final M2 `.cpp` change was compiled and linked with MSVC using existing Unreal response files; header/UHT changes require a safe UBT repair first. See `AGENTS.md`.
 
 ## Accepted M3 evidence

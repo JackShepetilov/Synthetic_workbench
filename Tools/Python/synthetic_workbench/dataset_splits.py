@@ -18,10 +18,18 @@ def canonical_sha256(document: dict) -> str:
 def load_and_validate_split_config(path: Path) -> dict:
     path = path.resolve()
     document = json.loads(path.read_text(encoding="utf-8"))
-    if int(document.get("schema_version", -1)) != 1:
-        raise ValueError("dataset split schema_version must be 1")
-    if document.get("renderer_variant") != "narrow_v1":
-        raise ValueError("Milestone 5 split config must use renderer_variant narrow_v1")
+    schema_version = int(document.get("schema_version", -1))
+    if schema_version not in (1, 2):
+        raise ValueError("dataset split schema_version must be 1 or 2")
+    renderer_variant = document.get("renderer_variant")
+    if renderer_variant not in ("narrow_v1", "domain_randomized_v4"):
+        raise ValueError("unsupported renderer_variant")
+    if schema_version == 1 and renderer_variant != "narrow_v1":
+        raise ValueError("schema_version 1 is reserved for renderer_variant narrow_v1")
+    if schema_version == 2 and document.get("mask_proxy_warmup_policy") != (
+        "frame_zero_all_registered_target_and_occluder_roles"
+    ):
+        raise ValueError("schema_version 2 requires the explicit mask proxy warmup policy")
     if document.get("placement_policy") != "rotating_three_object_measured_occlusion_v4":
         raise ValueError(
             "Milestone 5 split config requires the accepted placement policy v4"
@@ -37,6 +45,7 @@ def load_and_validate_split_config(path: Path) -> dict:
 
     output_paths: set[str] = set()
     all_frame_seeds: dict[int, tuple[str, int]] = {}
+    domain_base_seeds = {"train": 510001, "validation": 520001, "test": 530001}
     for split_name in REQUIRED_SPLITS:
         split = splits[split_name]
         base_seed = int(split["base_seed"])
@@ -47,6 +56,21 @@ def load_and_validate_split_config(path: Path) -> dict:
         if relative_output.is_absolute() or ".." in relative_output.parts:
             raise ValueError(f"{split_name} output must be a project-relative path")
         normalized_output = relative_output.as_posix().lower()
+        if schema_version == 2:
+            expected_prefix = (
+                "saved/syntheticworkbench/m6/domain_randomized_v4/"
+                if renderer_variant == "domain_randomized_v4"
+                else "saved/syntheticworkbench/m6/narrow_control_v4/"
+            )
+            if not normalized_output.startswith(expected_prefix):
+                raise ValueError(
+                    f"{split_name} M6 output must be below {expected_prefix}"
+                )
+            if base_seed != domain_base_seeds[split_name]:
+                raise ValueError(
+                    f"{split_name} paired M6 base_seed must be "
+                    f"{domain_base_seeds[split_name]}"
+                )
         if normalized_output in output_paths:
             raise ValueError(f"duplicate output directory: {relative_output}")
         output_paths.add(normalized_output)

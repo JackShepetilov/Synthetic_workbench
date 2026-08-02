@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "dataset_name": "ycbv_bop19_real_test",
+  "description": "Frozen independent real-image evaluation for the five Synthetic Workbench YCB classes. All 900 official BOP19 keyframes are retained, including frames with no target-class ground truth.",
+  "license": "MIT",
+  "source_page": "https://bop.felk.cvut.cz/datasets/",
+  "dataset_root": "Saved/SyntheticWorkbench/M6/datasets/ycbv",
+  "selection": {
+    "target_list": "test_targets_bop19.json",
+    "policy": "all_unique_images_in_official_target_list",
+    "expected_image_count": 900,
+    "expected_scene_count": 12,
+    "annotation_authority": "visible_instance_mask",
+    "listed_bbox_cross_check": "bbox_visib uses max-minus-min extents; convert to inclusive pixel counts before comparing",
+    "listed_pixel_count_tolerance": 1,
+    "retain_target_empty_images": true
+  },
+  "evaluation": {
+    "iou_threshold": 0.5,
+    "score_threshold": 0.5,
+    "batch_size": 2,
+    "workers": 0,
+    "representative_overlay_count": 24,
+    "failure_overlay_count": 24
+  },
+  "archives": [
+    {
+      "file_name": "ycbv_base.zip",
+      "url": "https://huggingface.co/datasets/bop-benchmark/ycbv/resolve/main/ycbv_base.zip",
+      "sha256": "98440F8BD403100B21CF11A6729FABE8B3D5CE714472EDC57A18B7F1FCD4BB18"
+    },
+    {
+      "file_name": "ycbv_test_bop19.zip",
+      "url": "https://huggingface.co/datasets/bop-benchmark/ycbv/resolve/main/ycbv_test_bop19.zip",
+      "sha256": "C0C11251849877E7B2F373F6C7ACF54739DC69D0FB2649C20050CA977BF5513D"
+    }
+  ],
+  "accepted_checkpoint": {
+    "relative_path": "Saved/SyntheticWorkbench/M5/fasterrcnn_mobilenet_v3_320_narrow_v3/best_detector.pt",
+    "sha256": "94493996FDF5267CC9F6C6AF2F29024A0B40A4009A583C4A29A36FBE0F3210F7"
+  },
+  "classes": [
+    {"class_id": 1, "class_name": "003_cracker_box", "ycbv_object_id": 2},
+    {"class_id": 2, "class_name": "004_sugar_box", "ycbv_object_id": 3},
+    {"class_id": 3, "class_name": "005_tomato_soup_can", "ycbv_object_id": 4},
+    {"class_id": 4, "class_name": "006_mustard_bottle", "ycbv_object_id": 5},
+    {"class_id": 5, "class_name": "035_power_drill", "ycbv_object_id": 15}
+  ]
+}

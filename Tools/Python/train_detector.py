@@ -24,12 +24,21 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=550001)
     parser.add_argument("--score-threshold", type=float, default=0.5)
     parser.add_argument(
+        "--torch-home",
+        type=Path,
+        help="Reuse an explicit project-local torchvision cache instead of creating one beside the output",
+    )
+    parser.add_argument(
         "--no-pretrained",
         action="store_true",
         help="Initialize the ready-made architecture without COCO weights",
     )
     args = parser.parse_args()
-    torch_cache = args.output.resolve().parent / "torch_cache"
+    torch_cache = (
+        args.torch_home.resolve()
+        if args.torch_home is not None
+        else args.output.resolve().parent / "torch_cache"
+    )
     torch_cache.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("TORCH_HOME", str(torch_cache))
     summary = train_detector(

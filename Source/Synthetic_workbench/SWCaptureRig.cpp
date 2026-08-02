@@ -15,6 +15,7 @@
 #include "ImageCore.h"
 #include "ImageUtils.h"
 #include "Json.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -30,6 +31,89 @@
 namespace
 {
 	constexpr int32 RgbSupersampleFactor = 2;
+	constexpr int32 M6DomainTrainBaseSeed = 510001;
+	constexpr int32 M6DomainValidationBaseSeed = 520001;
+	constexpr int32 M6DomainTestBaseSeed = 530001;
+	constexpr int32 MaskProxyWarmupCycles = 2;
+	thread_local bool GSWM6DomainCaptureActive = false;
+	double QuantizeMetadataValue(double Value);
+
+	struct FDomainRandomizationSample
+	{
+		float WhiteTemperatureKelvin = 6500.0f;
+		float WhiteTint = 0.0f;
+		float Saturation = 1.0f;
+		float Contrast = 1.0f;
+		float Gamma = 1.0f;
+		float TableRoughness = 0.72f;
+		FLinearColor FillLightColor = FLinearColor::White;
+	};
+
+	bool IsM6DomainBaseSeed(int32 BaseSeed)
+	{
+		return BaseSeed == M6DomainTrainBaseSeed
+			|| BaseSeed == M6DomainValidationBaseSeed
+			|| BaseSeed == M6DomainTestBaseSeed;
+	}
+
+	bool IsM6DomainOutputDirectory(const FString& OutputDirectory)
+	{
+		FString Normalized = OutputDirectory;
+		FPaths::NormalizeDirectoryName(Normalized);
+		Normalized.ReplaceInline(TEXT("\\"), TEXT("/"));
+		return Normalized.Contains(TEXT("/Saved/SyntheticWorkbench/M6/domain_randomized_v4/"));
+	}
+
+	FDomainRandomizationSample SampleM6Domain(int32 FrameSeed)
+	{
+		// Keep this independent from the geometry stream so extending the renderer
+		// distribution cannot silently change camera or object placement.
+		FRandomStream Stream(FrameSeed ^ 0x4D365244);
+		FDomainRandomizationSample Sample;
+		Sample.WhiteTemperatureKelvin = Stream.FRandRange(4800.0f, 7800.0f);
+		Sample.WhiteTint = Stream.FRandRange(-0.08f, 0.08f);
+		Sample.Saturation = Stream.FRandRange(0.82f, 1.18f);
+		Sample.Contrast = Stream.FRandRange(0.90f, 1.14f);
+		Sample.Gamma = Stream.FRandRange(0.94f, 1.06f);
+		Sample.TableRoughness = Stream.FRandRange(0.45f, 0.90f);
+		const uint8 Hue = static_cast<uint8>(Stream.RandRange(18, 225));
+		const uint8 Saturation = static_cast<uint8>(Stream.RandRange(8, 30));
+		Sample.FillLightColor = FLinearColor::MakeFromHSV8(Hue, Saturation, 255);
+		return Sample;
+	}
+
+	void ApplyM6DomainPostProcess(
+		USceneCaptureComponent2D& Capture,
+		const FDomainRandomizationSample& Sample)
+	{
+		FPostProcessSettings& Post = Capture.PostProcessSettings;
+		Post.bOverride_WhiteTemp = true;
+		Post.WhiteTemp = Sample.WhiteTemperatureKelvin;
+		Post.bOverride_WhiteTint = true;
+		Post.WhiteTint = Sample.WhiteTint;
+		Post.bOverride_ColorSaturation = true;
+		Post.ColorSaturation = FVector4(Sample.Saturation, Sample.Saturation, Sample.Saturation, 1.0f);
+		Post.bOverride_ColorContrast = true;
+		Post.ColorContrast = FVector4(Sample.Contrast, Sample.Contrast, Sample.Contrast, 1.0f);
+		Post.bOverride_ColorGamma = true;
+		Post.ColorGamma = FVector4(Sample.Gamma, Sample.Gamma, Sample.Gamma, 1.0f);
+	}
+
+	TSharedRef<FJsonObject> DomainSampleToJson(const FDomainRandomizationSample& Sample)
+	{
+		TSharedRef<FJsonObject> Json = MakeShared<FJsonObject>();
+		Json->SetNumberField(TEXT("white_temperature_kelvin"), QuantizeMetadataValue(Sample.WhiteTemperatureKelvin));
+		Json->SetNumberField(TEXT("white_tint"), QuantizeMetadataValue(Sample.WhiteTint));
+		Json->SetNumberField(TEXT("saturation"), QuantizeMetadataValue(Sample.Saturation));
+		Json->SetNumberField(TEXT("contrast"), QuantizeMetadataValue(Sample.Contrast));
+		Json->SetNumberField(TEXT("gamma"), QuantizeMetadataValue(Sample.Gamma));
+		Json->SetNumberField(TEXT("table_roughness"), QuantizeMetadataValue(Sample.TableRoughness));
+		Json->SetArrayField(TEXT("fill_light_rgb_linear"), {
+			MakeShared<FJsonValueNumber>(QuantizeMetadataValue(Sample.FillLightColor.R)),
+			MakeShared<FJsonValueNumber>(QuantizeMetadataValue(Sample.FillLightColor.G)),
+			MakeShared<FJsonValueNumber>(QuantizeMetadataValue(Sample.FillLightColor.B)) });
+		return Json;
+	}
 
 	struct FMaterialRestoreEntry
 	{
@@ -717,6 +801,38 @@ bool ASWCaptureRig::WriteRunManifest(
 	Root->SetStringField(TEXT("placement_policy"), CaptureObjects.Num() == 1
 		? TEXT("single_object_uniform_xy_yaw")
 		: TEXT("rotating_three_object_measured_occlusion_v4"));
+	const bool bM6DomainRandomized = IsM6DomainOutputDirectory(OutputDirectory);
+	Root->SetStringField(TEXT("renderer_variant"), bM6DomainRandomized
+		? TEXT("domain_randomized_v4")
+		: TEXT("narrow_v1"));
+	Root->SetStringField(TEXT("mask_proxy_warmup_policy"),
+		TEXT("frame_zero_all_registered_target_and_occluder_roles"));
+	Root->SetNumberField(TEXT("mask_proxy_warmup_cycles"), MaskProxyWarmupCycles);
+	if (bM6DomainRandomized)
+	{
+		TSharedRef<FJsonObject> DomainConfig = MakeShared<FJsonObject>();
+		DomainConfig->SetStringField(TEXT("version"), TEXT("domain_randomized_v4"));
+		DomainConfig->SetStringField(TEXT("sample_source"), TEXT("frame_seed_xor_0x4D365244"));
+		DomainConfig->SetStringField(TEXT("mask_policy"), TEXT("unchanged_exact_instance_id"));
+		DomainConfig->SetStringField(TEXT("temporal_effects"), TEXT("disabled"));
+		DomainConfig->SetArrayField(TEXT("white_temperature_kelvin_range"), {
+			MakeShared<FJsonValueNumber>(4800.0), MakeShared<FJsonValueNumber>(7800.0) });
+		DomainConfig->SetArrayField(TEXT("white_tint_range"), {
+			MakeShared<FJsonValueNumber>(-0.08), MakeShared<FJsonValueNumber>(0.08) });
+		DomainConfig->SetArrayField(TEXT("saturation_range"), {
+			MakeShared<FJsonValueNumber>(0.82), MakeShared<FJsonValueNumber>(1.18) });
+		DomainConfig->SetArrayField(TEXT("contrast_range"), {
+			MakeShared<FJsonValueNumber>(0.90), MakeShared<FJsonValueNumber>(1.14) });
+		DomainConfig->SetArrayField(TEXT("gamma_range"), {
+			MakeShared<FJsonValueNumber>(0.94), MakeShared<FJsonValueNumber>(1.06) });
+		DomainConfig->SetArrayField(TEXT("table_roughness_range"), {
+			MakeShared<FJsonValueNumber>(0.45), MakeShared<FJsonValueNumber>(0.90) });
+		DomainConfig->SetArrayField(TEXT("fill_hsv8_hue_range"), {
+			MakeShared<FJsonValueNumber>(18), MakeShared<FJsonValueNumber>(225) });
+		DomainConfig->SetArrayField(TEXT("fill_hsv8_saturation_range"), {
+			MakeShared<FJsonValueNumber>(8), MakeShared<FJsonValueNumber>(30) });
+		Root->SetObjectField(TEXT("domain_randomization_config"), DomainConfig);
+	}
 
 	TArray<TSharedPtr<FJsonValue>> ClassCatalog;
 	TSet<int32> CatalogClassIds;
@@ -796,6 +912,48 @@ bool ASWCaptureRig::CaptureBatch(int32 BaseSeed, int32 FrameCount, const FString
 	}
 
 	const FString AbsoluteDirectory = FPaths::ConvertRelativePathToFull(OutputDirectory);
+	const bool bM6DomainRandomized = IsM6DomainOutputDirectory(AbsoluteDirectory);
+	if (bM6DomainRandomized && !IsM6DomainBaseSeed(BaseSeed))
+	{
+		OutError = TEXT("M6 domain renderer requires a paired M5 base seed "
+			"(510001/520001/530001) and an output below "
+			"Saved/SyntheticWorkbench/M6/domain_randomized_v4");
+		return false;
+	}
+
+	UMeshComponent* DomainTableComponent = nullptr;
+	UMaterialInterface* OriginalTableMaterial = nullptr;
+	UMaterialInstanceDynamic* DomainTableMaterial = nullptr;
+	if (bM6DomainRandomized)
+	{
+		for (TActorIterator<AActor> ActorIterator(GetWorld()); ActorIterator; ++ActorIterator)
+		{
+			AActor* Actor = *ActorIterator;
+			bool bIsTable = Actor->GetName().StartsWith(TEXT("SW_M1_Table"));
+#if WITH_EDITOR
+			bIsTable = bIsTable || Actor->GetActorLabel() == TEXT("SW_M1_Table");
+#endif
+			if (!bIsTable)
+			{
+				continue;
+			}
+			DomainTableComponent = Actor->FindComponentByClass<UMeshComponent>();
+			break;
+		}
+		if (!DomainTableComponent || DomainTableComponent->GetNumMaterials() < 1)
+		{
+			OutError = TEXT("M6 domain renderer could not find the SW_M1_Table material");
+			return false;
+		}
+		OriginalTableMaterial = DomainTableComponent->GetMaterial(0);
+		DomainTableMaterial = UMaterialInstanceDynamic::Create(OriginalTableMaterial, this);
+		if (!DomainTableMaterial)
+		{
+			OutError = TEXT("M6 domain renderer could not create a transient table material instance");
+			return false;
+		}
+		DomainTableComponent->SetMaterial(0, DomainTableMaterial);
+	}
 	TArray<FString> ExistingFrameFiles;
 	IFileManager::Get().FindFiles(ExistingFrameFiles, *FPaths::Combine(AbsoluteDirectory, TEXT("frame_*")), true, false);
 	if (!ExistingFrameFiles.IsEmpty())
@@ -821,8 +979,13 @@ bool ASWCaptureRig::CaptureBatch(int32 BaseSeed, int32 FrameCount, const FString
 	const FTransform OriginalRigTransform = GetActorTransform();
 	const float OriginalFov = HorizontalFovDegrees;
 	const float OriginalLightIntensity = BatchLightActor->PointLightComponent->Intensity;
+	const FLinearColor OriginalLightColor = BatchLightActor->PointLightComponent->GetLightColor();
+	const FPostProcessSettings OriginalPostProcessSettings = RgbCapture->PostProcessSettings;
+	const bool bOriginalDomainCaptureActive = GSWM6DomainCaptureActive;
+	GSWM6DomainCaptureActive = bM6DomainRandomized;
 	ON_SCOPE_EXIT
 	{
+		GSWM6DomainCaptureActive = bOriginalDomainCaptureActive;
 		for (int32 ObjectIndex = 0; ObjectIndex < CaptureObjects.Num(); ++ObjectIndex)
 		{
 			CaptureObjects[ObjectIndex].Actor->SetActorTransform(
@@ -834,18 +997,41 @@ bool ASWCaptureRig::CaptureBatch(int32 BaseSeed, int32 FrameCount, const FString
 		RgbCapture->FOVAngle = OriginalFov;
 		MaskCapture->FOVAngle = OriginalFov;
 		BatchLightActor->PointLightComponent->SetIntensity(OriginalLightIntensity);
+		BatchLightActor->PointLightComponent->SetLightColor(OriginalLightColor, false);
+		RgbCapture->PostProcessSettings = OriginalPostProcessSettings;
+		if (DomainTableComponent && OriginalTableMaterial)
+		{
+			DomainTableComponent->SetMaterial(0, OriginalTableMaterial);
+		}
 	};
 
 	TArray<FSWBatchFrameResult> FrameResults;
 	FrameResults.Reserve(FrameCount);
+	const FRotator RawBaseObjectRotation = OriginalObjectTransforms[0].Rotator();
+	const FRotator StableBaseObjectRotation(
+		static_cast<float>(QuantizeMetadataValue(RawBaseObjectRotation.Pitch)),
+		static_cast<float>(QuantizeMetadataValue(RawBaseObjectRotation.Yaw)),
+		static_cast<float>(QuantizeMetadataValue(RawBaseObjectRotation.Roll)));
+	const float StableObjectZ = static_cast<float>(QuantizeMetadataValue(
+		OriginalObjectTransforms[0].GetLocation().Z));
 	for (int32 FrameIndex = 0; FrameIndex < FrameCount; ++FrameIndex)
 	{
 		const FSWFrameRandomizationSample Sample = SampleFrame(
 			BaseSeed,
 			FrameIndex,
-			OriginalObjectTransforms[0].GetLocation().Z,
-			OriginalObjectTransforms[0].Rotator());
+			StableObjectZ,
+			StableBaseObjectRotation);
 		ApplyFrameSample(Sample);
+		if (bM6DomainRandomized)
+		{
+			const FDomainRandomizationSample DomainSample = SampleM6Domain(Sample.FrameSeed);
+			ApplyM6DomainPostProcess(*RgbCapture, DomainSample);
+			BatchLightActor->PointLightComponent->SetLightColor(DomainSample.FillLightColor, false);
+			DomainTableMaterial->SetScalarParameterValue(TEXT("Roughness"), DomainSample.TableRoughness);
+			RgbCapture->MarkRenderStateDirty();
+			BatchLightActor->PointLightComponent->MarkRenderStateDirty();
+			DomainTableComponent->MarkRenderStateDirty();
+		}
 
 		const double StartSeconds = FPlatformTime::Seconds();
 		if (!CaptureFrameIndexed(Sample.FrameSeed, FrameIndex, BaseSeed, AbsoluteDirectory, &Sample, OutError))
@@ -984,6 +1170,98 @@ bool ASWCaptureRig::CaptureFrameIndexed(
 	if (!EnsureRenderTargets(OutError))
 	{
 		return false;
+	}
+
+	// Material shader completion alone does not prove that every mesh has published
+	// both mask-material render proxies. On a cold Editor session the first few
+	// recorded silhouettes could therefore use a different boundary rasterization
+	// than later frames. Before frame zero, exercise every registered mesh in both
+	// roles (white target and black depth occluder) with a fixed number of discarded
+	// passes. This makes the first saved mask start from the same explicit renderer
+	// state as every later mask, independent of prior captures in the Editor.
+	if (FrameIndex == 0)
+	{
+		TArray<bool> WarmupOriginalHiddenStates;
+		TArray<FMaterialRestoreEntry> WarmupRestoreEntries;
+		WarmupOriginalHiddenStates.Reserve(CaptureObjects.Num());
+		ON_SCOPE_EXIT
+		{
+			for (const FMaterialRestoreEntry& Restore : WarmupRestoreEntries)
+			{
+				if (!Restore.Component)
+				{
+					continue;
+				}
+				for (int32 MaterialIndex = 0; MaterialIndex < Restore.Materials.Num(); ++MaterialIndex)
+				{
+					Restore.Component->SetMaterial(MaterialIndex, Restore.Materials[MaterialIndex]);
+				}
+				Restore.Component->MarkRenderStateDirty();
+			}
+			for (int32 ObjectIndex = 0; ObjectIndex < CaptureObjects.Num(); ++ObjectIndex)
+			{
+				CaptureObjects[ObjectIndex].Actor->SetActorHiddenInGame(WarmupOriginalHiddenStates[ObjectIndex]);
+			}
+			MaskCapture->ShowOnlyActors.Reset();
+			FlushRenderingCommands();
+		};
+
+		for (const FSWCaptureObject& Entry : CaptureObjects)
+		{
+			WarmupOriginalHiddenStates.Add(Entry.Actor->IsHidden());
+			Entry.Actor->SetActorHiddenInGame(false);
+			MaskCapture->ShowOnlyActors.Add(Entry.Actor);
+			TArray<UMeshComponent*> Components;
+			Entry.Actor->GetComponents<UMeshComponent>(Components);
+			for (UMeshComponent* Component : Components)
+			{
+				if (!IsValid(Component))
+				{
+					continue;
+				}
+				FMaterialRestoreEntry& Restore = WarmupRestoreEntries.AddDefaulted_GetRef();
+				Restore.Component = Component;
+				for (int32 MaterialIndex = 0; MaterialIndex < Component->GetNumMaterials(); ++MaterialIndex)
+				{
+					Restore.Materials.Add(Component->GetMaterial(MaterialIndex));
+				}
+			}
+		}
+
+		for (int32 WarmupCycle = 0; WarmupCycle < MaskProxyWarmupCycles; ++WarmupCycle)
+		{
+			for (const FSWCaptureObject& TargetEntry : CaptureObjects)
+			{
+				MaskCapture->ShowOnlyActors.Reset();
+				for (const FSWCaptureObject& VisibleEntry : CaptureObjects)
+				{
+					MaskCapture->ShowOnlyActors.Add(VisibleEntry.Actor);
+					TArray<UMeshComponent*> Components;
+					VisibleEntry.Actor->GetComponents<UMeshComponent>(Components);
+					for (UMeshComponent* Component : Components)
+					{
+						UMaterialInterface* WarmupMaterial = VisibleEntry.InstanceId == TargetEntry.InstanceId
+							? MaskTargetMaterial
+							: MaskOccluderMaterial;
+						for (int32 MaterialIndex = 0; MaterialIndex < Component->GetNumMaterials(); ++MaterialIndex)
+						{
+							Component->SetMaterial(MaterialIndex, WarmupMaterial);
+						}
+						Component->MarkRenderStateDirty();
+					}
+				}
+				FlushRenderingCommands();
+				MaskCapture->bCameraCutThisFrame = true;
+				MaskCapture->CaptureScene();
+				FlushRenderingCommands();
+
+				MaskCapture->ShowOnlyActors.Reset();
+				MaskCapture->ShowOnlyActors.Add(TargetEntry.Actor);
+				MaskCapture->bCameraCutThisFrame = true;
+				MaskCapture->CaptureScene();
+				FlushRenderingCommands();
+			}
+		}
 	}
 
 	const FString AbsoluteDirectory = FPaths::ConvertRelativePathToFull(OutputDirectory);
@@ -1264,6 +1542,8 @@ bool ASWCaptureRig::WriteMetadata(
 	const float RecordedFovDegrees = Sample ? Sample->CameraFovDegrees : HorizontalFovDegrees;
 	const FVector RecordedCameraLocation = Sample ? Sample->CameraLocation : GetActorLocation();
 	const FRotator RecordedCameraRotation = Sample ? Sample->CameraRotation : GetActorRotation();
+	const bool bM6DomainRandomized = Sample && GSWM6DomainCaptureActive;
+	const FDomainRandomizationSample DomainSample = SampleM6Domain(Seed);
 	const double FovRadians = FMath::DegreesToRadians(static_cast<double>(RecordedFovDegrees));
 	const double Fx = static_cast<double>(ImageWidth) / (2.0 * FMath::Tan(FovRadians * 0.5));
 	const double Fy = Fx;
@@ -1289,6 +1569,9 @@ bool ASWCaptureRig::WriteMetadata(
 	Root->SetObjectField(TEXT("camera"), Camera);
 
 	TSharedRef<FJsonObject> Rendering = MakeShared<FJsonObject>();
+	Rendering->SetStringField(TEXT("renderer_variant"), bM6DomainRandomized
+		? TEXT("domain_randomized_v4")
+		: TEXT("narrow_v1"));
 	Rendering->SetStringField(TEXT("capture_source"), TEXT("FinalColorLDR"));
 	Rendering->SetStringField(TEXT("antialiasing"), TEXT("2x_SSAA_CubicMitchell"));
 	Rendering->SetBoolField(TEXT("native_target_resolution"), false);
@@ -1306,7 +1589,14 @@ bool ASWCaptureRig::WriteMetadata(
 	Rendering->SetStringField(TEXT("reflection_method"), TEXT("none"));
 	Rendering->SetNumberField(TEXT("ambient_occlusion_intensity"), 0.0);
 	Rendering->SetNumberField(TEXT("unrecorded_warmup_passes"), 2);
+	Rendering->SetStringField(TEXT("mask_proxy_warmup_policy"),
+		TEXT("frame_zero_all_registered_target_and_occluder_roles"));
+	Rendering->SetNumberField(TEXT("mask_proxy_warmup_cycles"), MaskProxyWarmupCycles);
 	Rendering->SetNumberField(TEXT("streaming_timeout_seconds"), 5.0);
+	if (bM6DomainRandomized)
+	{
+		Rendering->SetStringField(TEXT("photometric_parameter_source"), TEXT("randomization.domain"));
+	}
 	Root->SetObjectField(TEXT("rendering"), Rendering);
 
 	TArray<TSharedPtr<FJsonValue>> Objects;
@@ -1368,6 +1658,14 @@ bool ASWCaptureRig::WriteMetadata(
 
 		TSharedRef<FJsonObject> LightSample = MakeShared<FJsonObject>();
 		LightSample->SetNumberField(TEXT("intensity"), Sample->LightIntensity);
+		if (bM6DomainRandomized)
+		{
+			LightSample->SetArrayField(TEXT("rgb_linear"), {
+				MakeShared<FJsonValueNumber>(QuantizeMetadataValue(DomainSample.FillLightColor.R)),
+				MakeShared<FJsonValueNumber>(QuantizeMetadataValue(DomainSample.FillLightColor.G)),
+				MakeShared<FJsonValueNumber>(QuantizeMetadataValue(DomainSample.FillLightColor.B)) });
+			Randomization->SetObjectField(TEXT("domain"), DomainSampleToJson(DomainSample));
+		}
 		Randomization->SetObjectField(TEXT("light"), LightSample);
 	}
 	Root->SetObjectField(TEXT("randomization"), Randomization);
