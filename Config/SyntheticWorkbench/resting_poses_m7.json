@@ -1,368 +1,1329 @@
 {
   "schema_version": 1,
-  "purpose": "Physically stable resting orientations per class, computed from mesh geometry.",
+  "purpose": "Stable resting orientations per class, computed from the imported mesh geometry.",
   "method": {
     "tool": "Tools/Python/compute_stable_poses.py",
-    "coplanar_merge_degrees": 8.0,
-    "minimum_support_margin_fraction_of_extent": 0.04,
-    "frame": "up_axis_mesh is a unit vector in the mesh's own coordinates; the renderer builds the rotation with FQuat::FindBetweenNormals so no Euler convention is shared between the two",
-    "note": "Poses are kept in descending order of support margin and truncated to the most stable few, because a scan produces many barely-stable slivers."
+    "vertex_source": "Tools/Unreal/Python/dump_ycb_vertices.py, imported static meshes, LOD 0",
+    "centre_of_mass": "the mesh's own signed-volume centroid, not the convex hull's",
+    "criterion": "the tilt the object survives before toppling, at least 15.0 degrees",
+    "direction_merge_degrees": 12.0,
+    "contact_tolerance_fraction": 0.02,
+    "frame": "up_axis_mesh is a unit vector in the mesh's own coordinates. The renderer builds the rotation with FQuat::FindBetweenNormals(up_axis_mesh, world up) and then applies yaw in world space, so no Euler convention is shared between this file and SWCaptureRig.cpp."
   },
   "objects": {
-    "035_power_drill": {
-      "class_id": 5,
-      "vertex_count": 8194,
+    "002_master_chef_can": {
+      "mesh": "/Game/SyntheticWorkbench/YCB/002_MasterChefCan_FBX/SM_002_MasterChefCan",
+      "vertex_count": 12028,
       "stable_poses": [
         {
           "up_axis_mesh": [
-            -0.050926,
-            -0.07133,
-            -0.996152
+            8.2e-05,
+            -0.001726,
+            -0.999999
           ],
-          "support_margin_cm": 1.8969,
-          "support_span_cm": 19.788
+          "toppling_tilt_degrees": 36.27,
+          "toppling_margin": 5.08805,
+          "toppling_energy": 1.666342,
+          "contact_span": 14.487746,
+          "weight": 0.394688
         },
         {
           "up_axis_mesh": [
-            0.014283,
-            -0.035514,
-            0.999267
+            -0.000651,
+            0.000769,
+            0.999999
           ],
-          "support_margin_cm": 1.7545,
-          "support_span_cm": 19.6595
+          "toppling_tilt_degrees": 35.5,
+          "toppling_margin": 5.052353,
+          "toppling_energy": 1.617458,
+          "contact_span": 14.370037,
+          "weight": 0.383109
         },
         {
           "up_axis_mesh": [
-            -0.005663,
-            0.007997,
-            0.999952
+            -0.528701,
+            0.848802,
+            0.00313
           ],
-          "support_margin_cm": 1.3727,
-          "support_span_cm": 17.9942
+          "toppling_tilt_degrees": 17.54,
+          "toppling_margin": 1.611596,
+          "toppling_energy": 0.248692,
+          "contact_span": 14.403448,
+          "weight": 0.058905
         },
         {
           "up_axis_mesh": [
-            -0.028218,
-            0.999597,
-            0.002977
+            0.393959,
+            0.919125,
+            0.00222
           ],
-          "support_margin_cm": 1.3581,
-          "support_span_cm": 9.8604
+          "toppling_tilt_degrees": 17.08,
+          "toppling_margin": 1.566366,
+          "toppling_energy": 0.235166,
+          "contact_span": 14.341531,
+          "weight": 0.055701
+        },
+        {
+          "up_axis_mesh": [
+            0.298092,
+            -0.95453,
+            0.003788
+          ],
+          "toppling_tilt_degrees": 16.87,
+          "toppling_margin": 1.545659,
+          "toppling_energy": 0.22926,
+          "contact_span": 14.357393,
+          "weight": 0.054302
+        },
+        {
+          "up_axis_mesh": [
+            0.971359,
+            0.237574,
+            0.004527
+          ],
+          "toppling_tilt_degrees": 16.73,
+          "toppling_margin": 1.530578,
+          "toppling_energy": 0.225009,
+          "contact_span": 14.326928,
+          "weight": 0.053295
         }
       ]
     },
-    "002_master_chef_can": {
-      "class_id": 6,
-      "vertex_count": 8006,
+    "003_cracker_box": {
+      "mesh": "/Game/SyntheticWorkbench/YCB/003_CrackerBox_FBX/SM_003_CrackerBox",
+      "vertex_count": 8411,
       "stable_poses": [
         {
           "up_axis_mesh": [
-            -0.020102,
-            -0.002888,
-            -0.999794
+            -0.999997,
+            0.000472,
+            -0.002516
           ],
-          "support_margin_cm": 2.7757,
-          "support_span_cm": 13.8359
+          "toppling_tilt_degrees": 66.82,
+          "toppling_margin": 7.897675,
+          "toppling_energy": 5.209942,
+          "contact_span": 26.433324,
+          "weight": 0.47678
         },
         {
           "up_axis_mesh": [
-            -0.016669,
-            -0.004574,
-            0.999851
+            0.99984,
+            0.00448,
+            -0.017291
           ],
-          "support_margin_cm": 2.6969,
-          "support_span_cm": 14.0582
+          "toppling_tilt_degrees": 62.5,
+          "toppling_margin": 7.071256,
+          "toppling_energy": 4.290936,
+          "contact_span": 25.073626,
+          "weight": 0.392679
+        },
+        {
+          "up_axis_mesh": [
+            -0.015779,
+            0.999875,
+            0.001266
+          ],
+          "toppling_tilt_degrees": 20.13,
+          "toppling_margin": 2.989081,
+          "toppling_energy": 0.530527,
+          "contact_span": 22.112008,
+          "weight": 0.04855
+        },
+        {
+          "up_axis_mesh": [
+            0.02782,
+            -0.999609,
+            0.002667
+          ],
+          "toppling_tilt_degrees": 19.56,
+          "toppling_margin": 2.900731,
+          "toppling_energy": 0.500063,
+          "contact_span": 22.024749,
+          "weight": 0.045763
+        },
+        {
+          "up_axis_mesh": [
+            0.018555,
+            -0.005316,
+            -0.999814
+          ],
+          "toppling_tilt_degrees": 15.3,
+          "toppling_margin": 2.946956,
+          "toppling_energy": 0.395874,
+          "contact_span": 19.831856,
+          "weight": 0.036228
+        }
+      ]
+    },
+    "004_sugar_box": {
+      "mesh": "/Game/SyntheticWorkbench/YCB/004_SugarBox_FBX/SM_004_SugarBox",
+      "vertex_count": 8393,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            -0.999028,
+            -0.029716,
+            0.032545
+          ],
+          "toppling_tilt_degrees": 62.53,
+          "toppling_margin": 4.277311,
+          "toppling_energy": 2.596919,
+          "contact_span": 19.618089,
+          "weight": 0.447953
+        },
+        {
+          "up_axis_mesh": [
+            0.998292,
+            0.041954,
+            -0.040664
+          ],
+          "toppling_tilt_degrees": 61.71,
+          "toppling_margin": 4.183011,
+          "toppling_energy": 2.499204,
+          "contact_span": 19.499109,
+          "weight": 0.431098
+        },
+        {
+          "up_axis_mesh": [
+            -0.035426,
+            0.999292,
+            -0.012654
+          ],
+          "toppling_tilt_degrees": 22.45,
+          "toppling_margin": 1.879522,
+          "toppling_energy": 0.373054,
+          "contact_span": 18.080687,
+          "weight": 0.06435
+        },
+        {
+          "up_axis_mesh": [
+            0.073884,
+            -0.997239,
+            0.00739
+          ],
+          "toppling_tilt_degrees": 20.92,
+          "toppling_margin": 1.777124,
+          "toppling_energy": 0.328124,
+          "contact_span": 18.029643,
+          "weight": 0.056599
+        }
+      ]
+    },
+    "005_tomato_soup_can": {
+      "mesh": "/Game/SyntheticWorkbench/YCB/005_TomatoSoupCan_FBX/SM_005_TomatoSoupCan",
+      "vertex_count": 8750,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            0.006759,
+            -9.9e-05,
+            -0.999977
+          ],
+          "toppling_tilt_degrees": 32.83,
+          "toppling_margin": 3.342335,
+          "toppling_energy": 0.984742,
+          "contact_span": 9.585629,
+          "weight": 0.384531
+        },
+        {
+          "up_axis_mesh": [
+            0.000831,
+            0.001119,
+            0.999999
+          ],
+          "toppling_tilt_degrees": 32.49,
+          "toppling_margin": 3.181659,
+          "toppling_energy": 0.927021,
+          "contact_span": 9.13958,
+          "weight": 0.361992
+        },
+        {
+          "up_axis_mesh": [
+            -0.104416,
+            0.99445,
+            0.01288
+          ],
+          "toppling_tilt_degrees": 17.73,
+          "toppling_margin": 1.070435,
+          "toppling_energy": 0.166978,
+          "contact_span": 10.404498,
+          "weight": 0.065203
+        },
+        {
+          "up_axis_mesh": [
+            -0.481897,
+            -0.876156,
+            0.011256
+          ],
+          "toppling_tilt_degrees": 17.46,
+          "toppling_margin": 1.052866,
+          "toppling_energy": 0.161695,
+          "contact_span": 10.397554,
+          "weight": 0.06314
+        },
+        {
+          "up_axis_mesh": [
+            0.672788,
+            -0.739662,
+            0.01599
+          ],
+          "toppling_tilt_degrees": 17.43,
+          "toppling_margin": 1.049521,
+          "toppling_energy": 0.160842,
+          "contact_span": 10.386424,
+          "weight": 0.062807
+        },
+        {
+          "up_axis_mesh": [
+            0.419683,
+            -0.907604,
+            0.011005
+          ],
+          "toppling_tilt_degrees": 17.37,
+          "toppling_margin": 1.044915,
+          "toppling_energy": 0.159611,
+          "contact_span": 10.385135,
+          "weight": 0.062326
+        }
+      ]
+    },
+    "006_mustard_bottle": {
+      "mesh": "/Game/SyntheticWorkbench/YCB/006_MustardBottle_FBX/SM_006_MustardBottle",
+      "vertex_count": 8421,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            0.44122,
+            -0.897385,
+            0.004932
+          ],
+          "toppling_tilt_degrees": 34.59,
+          "toppling_margin": 1.990564,
+          "toppling_energy": 0.619707,
+          "contact_span": 15.708828,
+          "weight": 0.311732
+        },
+        {
+          "up_axis_mesh": [
+            -0.585234,
+            0.810749,
+            -0.013689
+          ],
+          "toppling_tilt_degrees": 21.78,
+          "toppling_margin": 1.188387,
+          "toppling_energy": 0.228595,
+          "contact_span": 15.791072,
+          "weight": 0.11499
+        },
+        {
+          "up_axis_mesh": [
+            -0.164553,
+            0.986281,
+            -0.013096
+          ],
+          "toppling_tilt_degrees": 21.46,
+          "toppling_margin": 1.178248,
+          "toppling_energy": 0.223297,
+          "contact_span": 15.812763,
+          "weight": 0.112325
+        },
+        {
+          "up_axis_mesh": [
+            0.000646,
+            -0.001811,
+            0.999998
+          ],
+          "toppling_tilt_degrees": 19.39,
+          "toppling_margin": 2.753537,
+          "toppling_energy": 0.47044,
+          "contact_span": 10.539597,
+          "weight": 0.236646
+        },
+        {
+          "up_axis_mesh": [
+            0.914845,
+            0.403805,
+            0.00025
+          ],
+          "toppling_tilt_degrees": 17.33,
+          "toppling_margin": 1.493275,
+          "toppling_energy": 0.227542,
+          "contact_span": 12.869397,
+          "weight": 0.114461
+        },
+        {
+          "up_axis_mesh": [
+            -0.918769,
+            -0.394775,
+            -0.004087
+          ],
+          "toppling_tilt_degrees": 16.98,
+          "toppling_margin": 1.462701,
+          "toppling_energy": 0.218369,
+          "contact_span": 12.889748,
+          "weight": 0.109846
         }
       ]
     },
     "007_tuna_fish_can": {
-      "class_id": 7,
-      "vertex_count": 8194,
+      "mesh": "/Game/SyntheticWorkbench/YCB/007_TunaFishCan_FBX/SM_007_TunaFishCan",
+      "vertex_count": 8359,
       "stable_poses": [
         {
           "up_axis_mesh": [
-            -0.015902,
-            -0.001393,
-            -0.999873
+            -0.002626,
+            0.001258,
+            0.999996
           ],
-          "support_margin_cm": 0.7301,
-          "support_span_cm": 11.9363
+          "toppling_tilt_degrees": 68.25,
+          "toppling_margin": 4.056272,
+          "toppling_energy": 2.748994,
+          "contact_span": 11.611909,
+          "weight": 0.477301
         },
         {
           "up_axis_mesh": [
-            -0.032541,
-            -0.013386,
-            0.999381
+            0.000405,
+            0.000433,
+            -1.0
           ],
-          "support_margin_cm": 0.3962,
-          "support_span_cm": 11.0935
+          "toppling_tilt_degrees": 67.81,
+          "toppling_margin": 4.246402,
+          "toppling_energy": 2.854091,
+          "contact_span": 12.096055,
+          "weight": 0.495549
+        },
+        {
+          "up_axis_mesh": [
+            -0.987235,
+            0.156733,
+            0.028332
+          ],
+          "toppling_tilt_degrees": 15.34,
+          "toppling_margin": 1.161383,
+          "toppling_energy": 0.15637,
+          "contact_span": 4.047508,
+          "weight": 0.02715
         }
       ]
     },
     "008_pudding_box": {
-      "class_id": 8,
-      "vertex_count": 8194,
+      "mesh": "/Game/SyntheticWorkbench/YCB/008_PuddingBox_FBX/SM_008_PuddingBox",
+      "vertex_count": 8442,
       "stable_poses": [
         {
           "up_axis_mesh": [
-            -0.472008,
-            0.880622,
-            0.041401
+            -0.04153,
+            -0.000367,
+            -0.999137
           ],
-          "support_margin_cm": 1.5656,
-          "support_span_cm": 10.9273
+          "toppling_tilt_degrees": 67.25,
+          "toppling_margin": 4.427117,
+          "toppling_energy": 2.944348,
+          "contact_span": 18.788203,
+          "weight": 0.475589
         },
         {
           "up_axis_mesh": [
-            0.0431,
-            0.00065,
-            -0.999071
+            0.010984,
+            -0.010017,
+            0.99989
           ],
-          "support_margin_cm": 1.257,
-          "support_span_cm": 18.1036
+          "toppling_tilt_degrees": 65.32,
+          "toppling_margin": 4.209645,
+          "toppling_energy": 2.698274,
+          "contact_span": 16.354596,
+          "weight": 0.435841
         },
         {
           "up_axis_mesh": [
-            -0.021808,
-            -0.006014,
-            0.999744
+            0.476236,
+            0.878815,
+            0.029736
           ],
-          "support_margin_cm": 1.2195,
-          "support_span_cm": 16.9638
+          "toppling_tilt_degrees": 19.78,
+          "toppling_margin": 1.587446,
+          "toppling_energy": 0.276837,
+          "contact_span": 11.751234,
+          "weight": 0.044716
         },
         {
           "up_axis_mesh": [
-            -0.059761,
-            -0.027236,
-            0.997841
+            -0.461336,
+            -0.886284,
+            0.040871
           ],
-          "support_margin_cm": 1.2149,
-          "support_span_cm": 17.1968
+          "toppling_tilt_degrees": 19.39,
+          "toppling_margin": 1.589254,
+          "toppling_energy": 0.271497,
+          "contact_span": 11.710291,
+          "weight": 0.043854
         }
       ]
     },
     "009_gelatin_box": {
-      "class_id": 9,
-      "vertex_count": 8194,
+      "mesh": "/Game/SyntheticWorkbench/YCB/009_GelatinBox_FBX/SM_009_GelatinBox",
+      "vertex_count": 8416,
       "stable_poses": [
         {
           "up_axis_mesh": [
-            0.010518,
-            0.019019,
-            -0.999764
+            -0.007527,
+            -0.005572,
+            0.999956
           ],
-          "support_margin_cm": 2.4796,
-          "support_span_cm": 13.1043
+          "toppling_tilt_degrees": 68.23,
+          "toppling_margin": 3.581468,
+          "toppling_energy": 2.426121,
+          "contact_span": 15.472994,
+          "weight": 0.451097
         },
         {
           "up_axis_mesh": [
-            7.3e-05,
-            -0.016853,
-            0.999858
+            -0.014761,
+            0.008304,
+            -0.999857
           ],
-          "support_margin_cm": 2.3658,
-          "support_span_cm": 12.9165
+          "toppling_tilt_degrees": 66.6,
+          "toppling_margin": 3.498646,
+          "toppling_energy": 2.298306,
+          "contact_span": 12.796125,
+          "weight": 0.427332
         },
         {
           "up_axis_mesh": [
-            -0.971324,
-            -0.236601,
-            -0.023442
+            0.974057,
+            -0.226253,
+            -0.004802
           ],
-          "support_margin_cm": 1.18,
-          "support_span_cm": 8.5627
+          "toppling_tilt_degrees": 20.78,
+          "toppling_margin": 1.382021,
+          "toppling_energy": 0.253345,
+          "contact_span": 9.256712,
+          "weight": 0.047105
         },
         {
           "up_axis_mesh": [
-            0.975487,
-            0.21912,
-            -0.020266
+            -0.972048,
+            0.234663,
+            -0.007439
           ],
-          "support_margin_cm": 1.1718,
-          "support_span_cm": 8.938
+          "toppling_tilt_degrees": 19.88,
+          "toppling_margin": 1.315026,
+          "toppling_energy": 0.230442,
+          "contact_span": 9.223657,
+          "weight": 0.042847
+        },
+        {
+          "up_axis_mesh": [
+            -0.227213,
+            -0.973675,
+            0.018224
+          ],
+          "toppling_tilt_degrees": 15.66,
+          "toppling_margin": 1.236337,
+          "toppling_energy": 0.170051,
+          "contact_span": 7.672934,
+          "weight": 0.031618
         }
       ]
     },
     "010_potted_meat_can": {
-      "class_id": 10,
-      "vertex_count": 8184,
+      "mesh": "/Game/SyntheticWorkbench/YCB/010_PottedMeatCan_FBX/SM_010_PottedMeatCan",
+      "vertex_count": 8516,
       "stable_poses": [
         {
           "up_axis_mesh": [
-            0.0351,
-            -0.998513,
-            0.0417
+            0.054154,
+            0.99757,
+            0.043834
           ],
-          "support_margin_cm": 1.0917,
-          "support_span_cm": 10.3979
+          "toppling_tilt_degrees": 53.94,
+          "toppling_margin": 3.751159,
+          "toppling_energy": 1.908662,
+          "contact_span": 11.385279,
+          "weight": 0.32525
         },
         {
           "up_axis_mesh": [
-            -0.16409,
-            0.984261,
-            0.065603
+            -0.055418,
+            -0.997848,
+            0.035034
           ],
-          "support_margin_cm": 0.8339,
-          "support_span_cm": 10.4589
+          "toppling_tilt_degrees": 53.67,
+          "toppling_margin": 3.720337,
+          "toppling_energy": 1.882058,
+          "contact_span": 11.388601,
+          "weight": 0.320716
         },
         {
           "up_axis_mesh": [
-            -0.016475,
-            -0.011488,
-            -0.999798
+            0.003979,
+            0.002443,
+            -0.999989
           ],
-          "support_margin_cm": 0.4244,
-          "support_span_cm": 11.623
+          "toppling_tilt_degrees": 33.95,
+          "toppling_margin": 2.853986,
+          "toppling_energy": 0.871264,
+          "contact_span": 13.515882,
+          "weight": 0.14847
+        },
+        {
+          "up_axis_mesh": [
+            -0.002344,
+            -0.003311,
+            0.999992
+          ],
+          "toppling_tilt_degrees": 31.84,
+          "toppling_margin": 2.547236,
+          "toppling_energy": 0.726537,
+          "contact_span": 12.190825,
+          "weight": 0.123807
+        },
+        {
+          "up_axis_mesh": [
+            -0.997694,
+            0.056555,
+            0.037522
+          ],
+          "toppling_tilt_degrees": 17.74,
+          "toppling_margin": 1.578097,
+          "toppling_energy": 0.246337,
+          "contact_span": 8.995445,
+          "weight": 0.041978
+        },
+        {
+          "up_axis_mesh": [
+            0.998174,
+            -0.046174,
+            0.038939
+          ],
+          "toppling_tilt_degrees": 17.27,
+          "toppling_margin": 1.536876,
+          "toppling_energy": 0.233437,
+          "contact_span": 8.985759,
+          "weight": 0.039779
         }
       ]
     },
     "011_banana": {
-      "class_id": 11,
-      "vertex_count": 8194,
-      "stable_poses": []
-    },
-    "019_pitcher_base": {
-      "class_id": 12,
-      "vertex_count": 8192,
-      "stable_poses": []
-    },
-    "021_bleach_cleanser": {
-      "class_id": 13,
-      "vertex_count": 8194,
-      "stable_poses": []
-    },
-    "024_bowl": {
-      "class_id": 14,
-      "vertex_count": 8194,
+      "mesh": "/Game/SyntheticWorkbench/YCB/011_Banana_FBX/SM_011_Banana",
+      "vertex_count": 8368,
       "stable_poses": [
         {
           "up_axis_mesh": [
-            -0.007583,
-            -0.022904,
-            -0.999709
+            0.005819,
+            0.008294,
+            0.999949
           ],
-          "support_margin_cm": 5.2886,
-          "support_span_cm": 22.0487
+          "toppling_tilt_degrees": 46.42,
+          "toppling_margin": 1.8553,
+          "toppling_energy": 0.795624,
+          "contact_span": 19.852101,
+          "weight": 0.437552
         },
         {
           "up_axis_mesh": [
-            0.008416,
-            -0.081208,
-            -0.996662
+            0.156082,
+            0.0473,
+            -0.986611
           ],
-          "support_margin_cm": 4.4307,
-          "support_span_cm": 21.1651
+          "toppling_tilt_degrees": 33.68,
+          "toppling_margin": 1.246042,
+          "toppling_energy": 0.377149,
+          "contact_span": 13.871631,
+          "weight": 0.207412
         },
         {
           "up_axis_mesh": [
-            -0.000671,
-            0.024315,
-            -0.999704
+            0.458667,
+            0.163662,
+            -0.873407
           ],
-          "support_margin_cm": 2.8079,
-          "support_span_cm": 18.5283
+          "toppling_tilt_degrees": 28.19,
+          "toppling_margin": 1.022454,
+          "toppling_energy": 0.256758,
+          "contact_span": 19.835641,
+          "weight": 0.141203
         },
         {
           "up_axis_mesh": [
-            -0.015499,
-            -0.018509,
-            0.999709
+            -0.112759,
+            0.023097,
+            -0.993354
           ],
-          "support_margin_cm": 1.9262,
-          "support_span_cm": 12.1958
+          "toppling_tilt_degrees": 18.26,
+          "toppling_margin": 0.656785,
+          "toppling_energy": 0.105549,
+          "contact_span": 11.680374,
+          "weight": 0.058046
+        },
+        {
+          "up_axis_mesh": [
+            -0.964449,
+            -0.220443,
+            -0.145751
+          ],
+          "toppling_tilt_degrees": 18.1,
+          "toppling_margin": 0.899367,
+          "toppling_energy": 0.143271,
+          "contact_span": 7.146261,
+          "weight": 0.078792
+        },
+        {
+          "up_axis_mesh": [
+            -0.909965,
+            -0.228265,
+            -0.346208
+          ],
+          "toppling_tilt_degrees": 18.04,
+          "toppling_margin": 0.881937,
+          "toppling_energy": 0.140004,
+          "contact_span": 7.106355,
+          "weight": 0.076995
+        }
+      ]
+    },
+    "019_pitcher_base": {
+      "mesh": "/Game/SyntheticWorkbench/YCB/019_PitcherBase_FBX/SM_019_PitcherBase",
+      "vertex_count": 8570,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            -0.211668,
+            -0.975258,
+            0.06378
+          ],
+          "toppling_tilt_degrees": 21.8,
+          "toppling_margin": 2.39393,
+          "toppling_energy": 0.460973,
+          "contact_span": 25.743682,
+          "weight": 0.154151
+        },
+        {
+          "up_axis_mesh": [
+            0.002079,
+            0.000605,
+            0.999998
+          ],
+          "toppling_tilt_degrees": 21.13,
+          "toppling_margin": 4.847754,
+          "toppling_energy": 0.904208,
+          "contact_span": 14.237669,
+          "weight": 0.302371
+        },
+        {
+          "up_axis_mesh": [
+            0.961715,
+            0.268089,
+            0.056862
+          ],
+          "toppling_tilt_degrees": 20.97,
+          "toppling_margin": 2.295917,
+          "toppling_energy": 0.424814,
+          "contact_span": 25.716177,
+          "weight": 0.14206
+        },
+        {
+          "up_axis_mesh": [
+            0.364531,
+            0.92974,
+            0.051966
+          ],
+          "toppling_tilt_degrees": 20.65,
+          "toppling_margin": 2.267514,
+          "toppling_energy": 0.413018,
+          "contact_span": 23.75964,
+          "weight": 0.138115
+        },
+        {
+          "up_axis_mesh": [
+            0.749119,
+            0.660195,
+            0.054432
+          ],
+          "toppling_tilt_degrees": 20.29,
+          "toppling_margin": 2.224874,
+          "toppling_energy": 0.398169,
+          "contact_span": 23.700929,
+          "weight": 0.13315
+        },
+        {
+          "up_axis_mesh": [
+            0.561525,
+            0.825594,
+            0.055536
+          ],
+          "toppling_tilt_degrees": 20.04,
+          "toppling_margin": 2.20251,
+          "toppling_energy": 0.389208,
+          "contact_span": 23.709701,
+          "weight": 0.130153
+        }
+      ]
+    },
+    "021_bleach_cleanser": {
+      "mesh": "/Game/SyntheticWorkbench/YCB/021_BleachCleanser_FBX/SM_021_BleachCleanser",
+      "vertex_count": 8366,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            0.001702,
+            -0.999079,
+            -0.042874
+          ],
+          "toppling_tilt_degrees": 45.63,
+          "toppling_margin": 3.132764,
+          "toppling_energy": 1.317863,
+          "contact_span": 23.581804,
+          "weight": 0.339366
+        },
+        {
+          "up_axis_mesh": [
+            0.055081,
+            0.997844,
+            -0.035674
+          ],
+          "toppling_tilt_degrees": 42.56,
+          "toppling_margin": 2.833252,
+          "toppling_energy": 1.103404,
+          "contact_span": 23.458873,
+          "weight": 0.28414
+        },
+        {
+          "up_axis_mesh": [
+            -0.985054,
+            -0.127133,
+            -0.116212
+          ],
+          "toppling_tilt_degrees": 21.32,
+          "toppling_margin": 1.799768,
+          "toppling_energy": 0.338696,
+          "contact_span": 21.902528,
+          "weight": 0.087218
+        },
+        {
+          "up_axis_mesh": [
+            0.999306,
+            0.027697,
+            0.024903
+          ],
+          "toppling_tilt_degrees": 21.26,
+          "toppling_margin": 1.812874,
+          "toppling_energy": 0.340308,
+          "contact_span": 20.012143,
+          "weight": 0.087633
+        },
+        {
+          "up_axis_mesh": [
+            -0.977823,
+            0.172118,
+            -0.119319
+          ],
+          "toppling_tilt_degrees": 18.82,
+          "toppling_margin": 1.578282,
+          "toppling_energy": 0.261507,
+          "contact_span": 21.864157,
+          "weight": 0.067341
+        },
+        {
+          "up_axis_mesh": [
+            -0.000764,
+            -9.7e-05,
+            1.0
+          ],
+          "toppling_tilt_degrees": 18.1,
+          "toppling_margin": 3.273693,
+          "toppling_energy": 0.521535,
+          "contact_span": 12.061877,
+          "weight": 0.134302
+        }
+      ]
+    },
+    "024_bowl": {
+      "mesh": "/Game/SyntheticWorkbench/YCB/024_Bowl_FBX/SM_024_Bowl",
+      "vertex_count": 8421,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            0.000132,
+            -0.009784,
+            -0.999952
+          ],
+          "toppling_tilt_degrees": 70.86,
+          "toppling_margin": 7.823171,
+          "toppling_energy": 5.566192,
+          "contact_span": 22.820993,
+          "weight": 0.695333
+        },
+        {
+          "up_axis_mesh": [
+            -0.00106,
+            0.001054,
+            0.999999
+          ],
+          "toppling_tilt_degrees": 58.13,
+          "toppling_margin": 4.388127,
+          "toppling_energy": 2.438884,
+          "contact_span": 13.381741,
+          "weight": 0.304667
         }
       ]
     },
     "025_mug": {
-      "class_id": 15,
-      "vertex_count": 8188,
-      "stable_poses": []
-    },
-    "036_wood_block": {
-      "class_id": 16,
-      "vertex_count": 8194,
+      "mesh": "/Game/SyntheticWorkbench/YCB/025_Mug_FBX/SM_025_Mug",
+      "vertex_count": 10520,
       "stable_poses": [
         {
           "up_axis_mesh": [
-            -0.221949,
-            -0.975053,
-            -0.003086
+            -0.003451,
+            -0.000823,
+            0.999994
           ],
-          "support_margin_cm": 4.0334,
-          "support_span_cm": 21.7901
+          "toppling_tilt_degrees": 52.81,
+          "toppling_margin": 3.605678,
+          "toppling_energy": 1.790251,
+          "contact_span": 10.859959,
+          "weight": 0.42902
         },
         {
           "up_axis_mesh": [
-            0.010996,
-            -0.00669,
-            -0.999917
+            0.00087,
+            0.00052,
+            -0.999999
           ],
-          "support_margin_cm": 3.95,
-          "support_span_cm": 14.1939
+          "toppling_tilt_degrees": 39.35,
+          "toppling_margin": 4.419088,
+          "toppling_energy": 1.5803,
+          "contact_span": 13.098493,
+          "weight": 0.378707
         },
         {
           "up_axis_mesh": [
-            0.029128,
-            -0.015681,
-            0.999453
+            0.572445,
+            -0.815363,
+            0.08655
           ],
-          "support_margin_cm": 3.8638,
-          "support_span_cm": 14.2521
+          "toppling_tilt_degrees": 19.19,
+          "toppling_margin": 1.446153,
+          "toppling_energy": 0.244471,
+          "contact_span": 10.520246,
+          "weight": 0.058586
         },
         {
           "up_axis_mesh": [
-            0.981718,
-            -0.190296,
-            0.004091
+            0.505146,
+            0.858522,
+            0.088139
           ],
-          "support_margin_cm": 3.3778,
-          "support_span_cm": 21.856
+          "toppling_tilt_degrees": 18.11,
+          "toppling_margin": 1.319893,
+          "toppling_energy": 0.210302,
+          "contact_span": 10.579473,
+          "weight": 0.050397
+        },
+        {
+          "up_axis_mesh": [
+            -0.865108,
+            -0.493839,
+            0.087817
+          ],
+          "toppling_tilt_degrees": 16.22,
+          "toppling_margin": 1.278429,
+          "toppling_energy": 0.182172,
+          "contact_span": 8.451344,
+          "weight": 0.043656
+        },
+        {
+          "up_axis_mesh": [
+            -0.969891,
+            0.228002,
+            0.0856
+          ],
+          "toppling_tilt_degrees": 15.55,
+          "toppling_margin": 1.211556,
+          "toppling_energy": 0.165388,
+          "contact_span": 8.399485,
+          "weight": 0.039634
+        }
+      ]
+    },
+    "035_power_drill": {
+      "mesh": "/Game/SyntheticWorkbench/YCB/035_PowerDrill_FBX/SM_035_PowerDrill",
+      "vertex_count": 9114,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            0.010807,
+            -0.044214,
+            -0.998964
+          ],
+          "toppling_tilt_degrees": 54.16,
+          "toppling_margin": 3.848985,
+          "toppling_energy": 1.968104,
+          "contact_span": 23.835806,
+          "weight": 0.514954
+        },
+        {
+          "up_axis_mesh": [
+            -0.050144,
+            0.006886,
+            0.998718
+          ],
+          "toppling_tilt_degrees": 50.77,
+          "toppling_margin": 3.388535,
+          "toppling_energy": 1.60788,
+          "contact_span": 20.372625,
+          "weight": 0.420702
+        },
+        {
+          "up_axis_mesh": [
+            0.987529,
+            0.157027,
+            -0.011387
+          ],
+          "toppling_tilt_degrees": 15.11,
+          "toppling_margin": 1.853776,
+          "toppling_energy": 0.245916,
+          "contact_span": 17.071126,
+          "weight": 0.064344
+        }
+      ]
+    },
+    "036_wood_block": {
+      "mesh": "/Game/SyntheticWorkbench/YCB/036_WoodBlock_FBX/SM_036_WoodBlock",
+      "vertex_count": 8461,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            0.224388,
+            -0.974488,
+            -0.004828
+          ],
+          "toppling_tilt_degrees": 45.04,
+          "toppling_margin": 4.393448,
+          "toppling_energy": 1.821759,
+          "contact_span": 22.404695,
+          "weight": 0.205763
+        },
+        {
+          "up_axis_mesh": [
+            -0.204837,
+            0.97876,
+            0.008406
+          ],
+          "toppling_tilt_degrees": 44.33,
+          "toppling_margin": 4.336068,
+          "toppling_energy": 1.766586,
+          "contact_span": 22.354418,
+          "weight": 0.199531
+        },
+        {
+          "up_axis_mesh": [
+            -0.977946,
+            -0.208761,
+            0.006269
+          ],
+          "toppling_tilt_degrees": 44.24,
+          "toppling_margin": 4.357972,
+          "toppling_energy": 1.771372,
+          "contact_span": 22.316203,
+          "weight": 0.200072
+        },
+        {
+          "up_axis_mesh": [
+            0.977607,
+            0.210376,
+            -0.005143
+          ],
+          "toppling_tilt_degrees": 43.81,
+          "toppling_margin": 4.317637,
+          "toppling_energy": 1.735955,
+          "contact_span": 22.354008,
+          "weight": 0.196072
+        },
+        {
+          "up_axis_mesh": [
+            -0.009359,
+            -6e-05,
+            -0.999956
+          ],
+          "toppling_tilt_degrees": 22.95,
+          "toppling_margin": 4.352431,
+          "toppling_energy": 0.883419,
+          "contact_span": 14.4677,
+          "weight": 0.09978
+        },
+        {
+          "up_axis_mesh": [
+            -0.001636,
+            -0.00019,
+            0.999999
+          ],
+          "toppling_tilt_degrees": 22.84,
+          "toppling_margin": 4.328945,
+          "toppling_energy": 0.874579,
+          "contact_span": 13.436432,
+          "weight": 0.098782
         }
       ]
     },
     "037_scissors": {
-      "class_id": 17,
-      "vertex_count": 8188,
-      "stable_poses": []
-    },
-    "040_large_marker": {
-      "class_id": 18,
-      "vertex_count": 8192,
-      "stable_poses": []
-    },
-    "051_large_clamp": {
-      "class_id": 19,
-      "vertex_count": 8178,
+      "mesh": "/Game/SyntheticWorkbench/YCB/037_Scissors_FBX/SM_037_Scissors",
+      "vertex_count": 8605,
       "stable_poses": [
         {
           "up_axis_mesh": [
-            -0.043478,
-            0.051175,
-            -0.997743
+            0.025964,
+            -0.017494,
+            0.99951
           ],
-          "support_margin_cm": 2.1542,
-          "support_span_cm": 18.6743
+          "toppling_tilt_degrees": 76.0,
+          "toppling_margin": 3.493644,
+          "toppling_energy": 2.72955,
+          "contact_span": 22.542332,
+          "weight": 0.562358
         },
         {
           "up_axis_mesh": [
-            0.135837,
-            -0.057319,
-            0.989072
+            -0.036223,
+            -0.015241,
+            -0.999228
           ],
-          "support_margin_cm": 1.2913,
-          "support_span_cm": 13.376
+          "toppling_tilt_degrees": 74.09,
+          "toppling_margin": 2.814179,
+          "toppling_energy": 2.124207,
+          "contact_span": 14.074037,
+          "weight": 0.437642
+        }
+      ]
+    },
+    "040_large_marker": {
+      "mesh": "/Game/SyntheticWorkbench/YCB/040_LargeMarker_FBX/SM_040_LargeMarker",
+      "vertex_count": 8499,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            0.269757,
+            -0.005285,
+            0.962914
+          ],
+          "toppling_tilt_degrees": 34.08,
+          "toppling_margin": 0.629794,
+          "toppling_energy": 0.193031,
+          "contact_span": 11.623836,
+          "weight": 0.174789
+        },
+        {
+          "up_axis_mesh": [
+            0.858967,
+            -0.020196,
+            -0.511633
+          ],
+          "toppling_tilt_degrees": 33.73,
+          "toppling_margin": 0.620759,
+          "toppling_energy": 0.188197,
+          "contact_span": 11.585425,
+          "weight": 0.170412
+        },
+        {
+          "up_axis_mesh": [
+            0.023049,
+            -0.000713,
+            0.999734
+          ],
+          "toppling_tilt_degrees": 33.66,
+          "toppling_margin": 0.617945,
+          "toppling_energy": 0.186947,
+          "contact_span": 11.629724,
+          "weight": 0.16928
+        },
+        {
+          "up_axis_mesh": [
+            -0.995024,
+            0.020462,
+            -0.09751
+          ],
+          "toppling_tilt_degrees": 33.11,
+          "toppling_margin": 0.611514,
+          "toppling_energy": 0.181749,
+          "contact_span": 11.602357,
+          "weight": 0.164574
+        },
+        {
+          "up_axis_mesh": [
+            0.467463,
+            -0.009291,
+            0.883964
+          ],
+          "toppling_tilt_degrees": 32.76,
+          "toppling_margin": 0.604,
+          "toppling_energy": 0.177555,
+          "contact_span": 11.615394,
+          "weight": 0.160776
+        },
+        {
+          "up_axis_mesh": [
+            -0.981424,
+            0.020526,
+            0.19075
+          ],
+          "toppling_tilt_degrees": 32.67,
+          "toppling_margin": 0.603571,
+          "toppling_energy": 0.176884,
+          "contact_span": 11.601832,
+          "weight": 0.160168
+        }
+      ]
+    },
+    "051_large_clamp": {
+      "mesh": "/Game/SyntheticWorkbench/YCB/051_LargeClamp_FBX/SM_051_LargeClamp",
+      "vertex_count": 9461,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            -0.079705,
+            0.119165,
+            -0.98967
+          ],
+          "toppling_tilt_degrees": 26.71,
+          "toppling_margin": 0.984343,
+          "toppling_energy": 0.233674,
+          "contact_span": 16.989916,
+          "weight": 0.474328
+        },
+        {
+          "up_axis_mesh": [
+            -0.28403,
+            0.036904,
+            0.958105
+          ],
+          "toppling_tilt_degrees": 21.06,
+          "toppling_margin": 0.739118,
+          "toppling_energy": 0.137406,
+          "contact_span": 16.953819,
+          "weight": 0.278917
+        },
+        {
+          "up_axis_mesh": [
+            0.314186,
+            0.064229,
+            -0.947186
+          ],
+          "toppling_tilt_degrees": 19.7,
+          "toppling_margin": 0.700079,
+          "toppling_energy": 0.121562,
+          "contact_span": 17.342595,
+          "weight": 0.246755
         }
       ]
     },
     "052_extra_large_clamp": {
-      "class_id": 20,
-      "vertex_count": 8184,
-      "stable_poses": []
+      "mesh": "/Game/SyntheticWorkbench/YCB/052_ExtraLargeClamp_FBX/SM_052_ExtraLargeClamp",
+      "vertex_count": 9524,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            0.006859,
+            0.017152,
+            -0.999829
+          ],
+          "toppling_tilt_degrees": 38.32,
+          "toppling_margin": 1.412514,
+          "toppling_energy": 0.490814,
+          "contact_span": 11.678792,
+          "weight": 0.768021
+        },
+        {
+          "up_axis_mesh": [
+            0.003473,
+            -0.016297,
+            0.999861
+          ],
+          "toppling_tilt_degrees": 22.12,
+          "toppling_margin": 0.758435,
+          "toppling_energy": 0.148249,
+          "contact_span": 4.100025,
+          "weight": 0.231979
+        }
+      ]
     },
     "061_foam_brick": {
-      "class_id": 21,
-      "vertex_count": 8194,
-      "stable_poses": []
+      "mesh": "/Game/SyntheticWorkbench/YCB/061_FoamBrick_FBX/SM_061_FoamBrick",
+      "vertex_count": 8510,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            0.001878,
+            -0.004374,
+            0.999989
+          ],
+          "toppling_tilt_degrees": 45.18,
+          "toppling_margin": 2.519342,
+          "toppling_energy": 1.048154,
+          "contact_span": 11.513624,
+          "weight": 0.191774
+        },
+        {
+          "up_axis_mesh": [
+            0.022644,
+            -0.001784,
+            -0.999742
+          ],
+          "toppling_tilt_degrees": 44.12,
+          "toppling_margin": 2.518416,
+          "toppling_energy": 1.020589,
+          "contact_span": 9.734377,
+          "weight": 0.18673
+        },
+        {
+          "up_axis_mesh": [
+            -0.999981,
+            -0.006084,
+            0.000748
+          ],
+          "toppling_tilt_degrees": 43.71,
+          "toppling_margin": 2.459108,
+          "toppling_energy": 0.986377,
+          "contact_span": 9.244057,
+          "weight": 0.180471
+        },
+        {
+          "up_axis_mesh": [
+            0.99983,
+            0.018285,
+            0.002507
+          ],
+          "toppling_tilt_degrees": 43.48,
+          "toppling_margin": 2.465362,
+          "toppling_energy": 0.983004,
+          "contact_span": 9.04908,
+          "weight": 0.179854
+        },
+        {
+          "up_axis_mesh": [
+            0.022591,
+            -0.999481,
+            -0.022978
+          ],
+          "toppling_tilt_degrees": 32.93,
+          "toppling_margin": 2.476775,
+          "toppling_energy": 0.731912,
+          "contact_span": 7.252958,
+          "weight": 0.133913
+        },
+        {
+          "up_axis_mesh": [
+            0.001166,
+            0.999666,
+            0.025833
+          ],
+          "toppling_tilt_degrees": 32.28,
+          "toppling_margin": 2.403527,
+          "toppling_energy": 0.695544,
+          "contact_span": 7.201479,
+          "weight": 0.127259
+        }
+      ]
     }
   }
 }

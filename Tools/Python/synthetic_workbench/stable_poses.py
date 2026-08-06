@@ -30,13 +30,46 @@ CONTACT_TOLERANCE_FRACTION = 0.02
 DEFAULT_MINIMUM_TILT_DEGREES = 15.0
 
 
+def mesh_volume_centroid(points: np.ndarray, triangles: np.ndarray) -> np.ndarray:
+    """Centre of mass of the closed mesh itself, at uniform density.
+
+    This is not interchangeable with the centroid of the convex hull. For a C-shaped body
+    like a spring clamp the hull swallows the whole opening between the jaws, and its
+    centroid lands in that void — far enough from the true centre of mass that every
+    resting pose comes out unstable and the object cannot be placed at all.
+
+    Signed tetrahedra against the origin; the mesh's own winding carries the sign, so a
+    closed surface sums to its enclosed volume regardless of where the origin sits.
+    """
+    a = points[triangles[:, 0]]
+    b = points[triangles[:, 1]]
+    c = points[triangles[:, 2]]
+    volumes = np.einsum("ij,ij->i", a, np.cross(b, c)) / 6.0
+    total = float(volumes.sum())
+    if abs(total) < 1e-12:
+        return points.mean(axis=0)
+    centres = (a + b + c) / 4.0
+    return (volumes[:, None] * centres).sum(axis=0) / total
+
+
 def volume_centroid(points: np.ndarray, hull: ConvexHull) -> np.ndarray:
-    """Centre of mass of the solid convex hull at uniform density."""
+    """Centre of mass of the solid convex hull at uniform density.
+
+    Each facet is decomposed into a tetrahedron with an interior point. SciPy does not
+    guarantee that a facet's vertices are wound consistently, so the sign of each
+    tetrahedron's volume is taken from the facet's own outward normal rather than from the
+    winding. Summing the raw signed volumes instead cancels most of the object away and
+    puts the centroid outside it — which is silent, because a symmetric shape still comes
+    out right and only an asymmetric one shows the error.
+    """
     interior = points[hull.vertices].mean(axis=0)
+    normals = hull.equations[:, :3]
     total = 0.0
     weighted = np.zeros(3)
-    for simplex in hull.simplices:
+    for index, simplex in enumerate(hull.simplices):
         a, b, c = points[simplex]
+        if float(np.dot(np.cross(b - a, c - a), normals[index])) < 0.0:
+            b, c = c, b
         volume = float(np.dot(a - interior, np.cross(b - interior, c - interior))) / 6.0
         total += volume
         weighted += volume * (a + b + c + interior) / 4.0
@@ -46,21 +79,39 @@ def volume_centroid(points: np.ndarray, hull: ConvexHull) -> np.ndarray:
 
 
 def candidate_directions(hull: ConvexHull) -> list[np.ndarray]:
-    """Distinct outward facet normals, area-weighted, merged by angle."""
+    """Distinct outward facet directions, merged by angle and refined by area.
+
+    The representative of a group is the area-weighted mean of every normal in it, not the
+    normal of its largest triangle. On a scan those differ by several degrees, and for a
+    marginal pose that is the difference between counting it and losing it: the upright
+    cracker box survives a tilt of 16 degrees, and the largest single triangle on its base
+    points 12 degrees away from the base's true normal.
+    """
     normals = hull.equations[:, :3]
-    areas = np.zeros(len(normals))
     points = hull.points
+    areas = np.zeros(len(normals))
     for index, simplex in enumerate(hull.simplices):
         a, b, c = points[simplex]
         areas[index] = 0.5 * float(np.linalg.norm(np.cross(b - a, c - a)))
+
     order = np.argsort(-areas)
     limit = np.cos(np.radians(DIRECTION_MERGE_DEGREES))
-    kept: list[np.ndarray] = []
+    groups: list[dict] = []
     for index in order:
         normal = normals[index]
-        if all(float(np.dot(normal, other)) < limit for other in kept):
-            kept.append(normal / np.linalg.norm(normal))
-    return kept
+        for group in groups:
+            if float(np.dot(normal, group["seed"])) >= limit:
+                group["sum"] += areas[index] * normal
+                break
+        else:
+            groups.append({"seed": normal / np.linalg.norm(normal), "sum": areas[index] * normal})
+
+    refined = []
+    for group in groups:
+        vector = group["sum"]
+        length = float(np.linalg.norm(vector))
+        refined.append(vector / length if length > 1e-12 else group["seed"])
+    return refined
 
 
 def contact_margin(points: np.ndarray, down: np.ndarray, centre: np.ndarray, extent: float) -> tuple[float, float, float]:
@@ -96,6 +147,7 @@ def stable_poses(
     vertices: np.ndarray,
     minimum_tilt_degrees: float = DEFAULT_MINIMUM_TILT_DEGREES,
     max_poses: int | None = None,
+    triangles: np.ndarray | None = None,
 ) -> list[dict]:
     """Resting poses, most stable first, each naming the mesh axis that ends up pointing up."""
     points = np.asarray(vertices, dtype=np.float64)
@@ -104,7 +156,13 @@ def stable_poses(
     if len(points) < 4:
         raise ValueError("at least four vertices are required")
     hull = ConvexHull(points)
-    centre = volume_centroid(points, hull)
+    # The mesh's own centre of mass when the faces are available; the hull's only as a
+    # fallback, because for a non-convex body the two are not the same point.
+    centre = (
+        mesh_volume_centroid(points, np.asarray(triangles, dtype=np.int64))
+        if triangles is not None and len(triangles) > 0
+        else volume_centroid(points, hull)
+    )
     extent = float(np.max(points.max(axis=0) - points.min(axis=0)))
 
     poses = []
@@ -116,13 +174,25 @@ def stable_poses(
         if tilt < minimum_tilt_degrees:
             continue
         up = -down
+        # How far the centre of mass has to be lifted to tip the object over the nearest
+        # edge of its contact patch. This is the weight a pose deserves: sampling the poses
+        # uniformly would put a mug on its side in four appearances out of six, because it
+        # has four marginal side poses and two good upright ones, which is the error the
+        # per-class table exists to remove.
+        barrier = float(np.hypot(margin, com_height) - com_height)
         poses.append(
             {
                 "up_axis_mesh": [round(float(v), 6) for v in up],
                 "toppling_tilt_degrees": round(tilt, 2),
                 "toppling_margin": round(float(margin), 6),
+                "toppling_energy": round(barrier, 6),
                 "contact_span": round(float(span), 6),
             }
         )
     poses.sort(key=lambda pose: -pose["toppling_tilt_degrees"])
-    return poses if max_poses is None else poses[:max_poses]
+    if max_poses is not None:
+        poses = poses[:max_poses]
+    total = sum(pose["toppling_energy"] for pose in poses)
+    for pose in poses:
+        pose["weight"] = round(pose["toppling_energy"] / total, 6) if total > 0 else 0.0
+    return poses

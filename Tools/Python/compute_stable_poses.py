@@ -59,6 +59,7 @@ def main() -> int:
         "method": {
             "tool": "Tools/Python/compute_stable_poses.py",
             "vertex_source": "Tools/Unreal/Python/dump_ycb_vertices.py, imported static meshes, LOD 0",
+            "centre_of_mass": "the mesh's own signed-volume centroid, not the convex hull's",
             "criterion": "the tilt the object survives before toppling, "
                          f"at least {args.minimum_tilt_degrees} degrees",
             "direction_merge_degrees": DIRECTION_MERGE_DEGREES,
@@ -75,10 +76,12 @@ def main() -> int:
     for name in sorted(dump["objects"]):
         entry = dump["objects"][name]
         vertices = np.asarray(entry["vertices"], dtype=np.float64)
+        triangles = entry.get("triangles")
         poses = stable_poses(
             vertices,
             minimum_tilt_degrees=args.minimum_tilt_degrees,
             max_poses=args.max_poses,
+            triangles=np.asarray(triangles, dtype=np.int64) if triangles else None,
         )
         if not poses:
             problems.append(name)

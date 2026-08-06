@@ -83,3 +83,50 @@ class StablePoseTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VolumeCentroidTest(unittest.TestCase):
+    """The centroid is the input every stability judgement depends on, and it was wrong.
+
+    SciPy's hull facets are not consistently wound, so summing raw signed tetrahedron
+    volumes cancelled most of the object away. A cube, a slab and a rod are all symmetric
+    enough that the error vanished, which is why the first version of this file passed.
+    These cases are asymmetric on purpose.
+    """
+
+    def test_pyramid_centroid_sits_a_quarter_of_the_way_up(self):
+        from scipy.spatial import ConvexHull
+
+        from synthetic_workbench.stable_poses import volume_centroid
+
+        base = [[-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], [1.0, 1.0, 0.0], [-1.0, 1.0, 0.0]]
+        points = np.array(base + [[0.0, 0.0, 4.0]], dtype=np.float64)
+        centroid = volume_centroid(points, ConvexHull(points))
+        self.assertAlmostEqual(centroid[0], 0.0, places=6)
+        self.assertAlmostEqual(centroid[1], 0.0, places=6)
+        self.assertAlmostEqual(centroid[2], 1.0, places=6)
+
+    def test_offset_box_centroid_is_its_centre(self):
+        from scipy.spatial import ConvexHull
+
+        from synthetic_workbench.stable_poses import volume_centroid
+
+        points = np.array(
+            [[x, y, z] for x in (10.0, 14.0) for y in (-3.0, 5.0) for z in (7.0, 8.0)],
+            dtype=np.float64,
+        )
+        centroid = volume_centroid(points, ConvexHull(points))
+        np.testing.assert_allclose(centroid, [12.0, 1.0, 7.5], atol=1e-6)
+
+    def test_a_tall_cylinder_stands_on_its_ends(self):
+        from synthetic_workbench.stable_poses import stable_poses
+
+        angles = np.linspace(0.0, 2.0 * np.pi, 64, endpoint=False)
+        ring = np.column_stack([5.0 * np.cos(angles), 5.0 * np.sin(angles)])
+        points = np.vstack([
+            np.column_stack([ring, np.zeros(len(ring))]),
+            np.column_stack([ring, np.full(len(ring), 14.0)]),
+        ])
+        axes = axes_of(stable_poses(points))
+        self.assertIn((0, 0, 1), axes)
+        self.assertIn((0, 0, -1), axes)

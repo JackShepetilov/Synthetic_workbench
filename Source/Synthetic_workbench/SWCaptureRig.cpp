@@ -175,6 +175,10 @@ namespace
 	{
 		FVector UpAxisMesh = FVector::UpVector;
 		float TopplingTiltDegrees = 0.0f;
+		// Share of appearances this pose deserves, from the energy needed to tip out of it.
+		// Drawing uniformly instead would stand a mug on its side in four appearances of
+		// six, because it has four marginal side poses against two good upright ones.
+		float Weight = 1.0f;
 	};
 
 	struct FM7RestingPoseTable
@@ -543,6 +547,12 @@ namespace
 				}
 				Pose.UpAxisMesh.Normalize();
 				PoseObject->TryGetNumberField(TEXT("toppling_tilt_degrees"), Pose.TopplingTiltDegrees);
+				if (!PoseObject->TryGetNumberField(TEXT("weight"), Pose.Weight) || Pose.Weight < 0.0f)
+				{
+					OutError = FString::Printf(
+						TEXT("class '%s' has a pose with a missing or negative weight"), *Pair.Key);
+					return false;
+				}
 				Parsed.Add(Pose);
 			}
 			OutTable.ByClassName.Add(Pair.Key, MoveTemp(Parsed));
@@ -1993,7 +2003,33 @@ void ASWCaptureRig::ApplyFrameSample(const FSWFrameRandomizationSample& Sample)
 			const TArray<FM7RestingPose>* ClassPoses =
 				GSWM7RestingPoses.ByClassName.Find(CaptureObjects[ObjectIndex].ClassName);
 			const int32 PoseCount = ClassPoses != nullptr ? ClassPoses->Num() : 0;
-			const int32 OrientationIndex = PoseCount > 0 ? ObjectStream.RandRange(0, PoseCount - 1) : 0;
+			int32 OrientationIndex = 0;
+			if (PoseCount > 0)
+			{
+				float WeightTotal = 0.0f;
+				for (const FM7RestingPose& Pose : *ClassPoses)
+				{
+					WeightTotal += Pose.Weight;
+				}
+				if (WeightTotal > 0.0f)
+				{
+					float Draw = ObjectStream.FRandRange(0.0f, WeightTotal);
+					for (int32 Index = 0; Index < PoseCount; ++Index)
+					{
+						Draw -= (*ClassPoses)[Index].Weight;
+						if (Draw <= 0.0f)
+						{
+							OrientationIndex = Index;
+							break;
+						}
+						OrientationIndex = Index;
+					}
+				}
+				else
+				{
+					OrientationIndex = ObjectStream.RandRange(0, PoseCount - 1);
+				}
+			}
 			const FQuat RestingQuat = PoseCount > 0
 				? FQuat::FindBetweenNormals((*ClassPoses)[OrientationIndex].UpAxisMesh, FVector::UpVector)
 				: FQuat::Identity;

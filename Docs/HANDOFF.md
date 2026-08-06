@@ -424,13 +424,33 @@ session to continue this queue. **It must read this block first and skip anythin
 | # | item | status | artefacts |
 |---|---|---|---|
 | 1 | Run-to-run noise floor | **DONE** | `detector_v5_repeat`, `detector_v5_repeat_on_real_21class`, E-020 |
-| 2 | Sensor-noise augmentation | in progress | `detector_v6_noise` — done when its `training_summary.json` and a `detector_v6_noise_on_real_21class` evaluation exist and E-021 is written |
-| 3 | Per-class stable resting poses | not started | needs `Config/SyntheticWorkbench/resting_poses_m7.json` filled from Unreal mesh vertices, a C++ sampler change, regeneration, retrain |
-| 4 | Textured clutter on the tabletop | not started | — |
+| 2 | Sensor-noise augmentation | **DONE, not adopted** | `detector_v6_noise`, E-021 outcome. mAP 0.760 to 0.748 — past the floor, in the wrong direction |
+| 3 | Per-class stable resting poses | in progress | config and C++ done and installed; dataset regenerating. Done when `detector_v7_poses` is trained, evaluated and E-022 written |
+| 4 | Textured clutter on the tabletop | not started | see the specification below |
 
 **Item 1 result, needed by everything after it.** Two trainings on byte-identical data with the
 same seed differ by mAP 0.004, precision 0.011, recall 0.008; per-class AP by a median of 0.009,
 p90 0.025, maximum 0.094. Nothing below those is a result.
+
+**Item 2 result.** Adding the measured camera noise to the training split costs accuracy overall —
+mAP 0.760 to 0.748, precision 0.705 to 0.662 — but produced the largest single-class gain of the
+milestone, the power drill from 0.594 to **0.763**, seven times the per-class floor. The likely
+reason for the losses is that the augmentation is *white* while real demosaiced noise is spatially
+correlated, so at equal per-pixel variance it destroys far more fine texture than the real thing
+does; the classes that lost are the ones that need fine texture to be told apart. **The next form
+of that question is correlation, not amplitude.** The code is in place behind
+`--sensor-noise`, so it costs one training run to retry with a correlated field.
+
+**Item 4, specification, so it does not have to be re-derived.** Cropping the confident background
+false positives shows what the detector actually fires on: a printed cardboard box, a wall power
+outlet, and a sheet of white paper lying on the table. All box- and slab-shaped, none needing an
+authored mesh. Our distractors differ from them in two ways that are both procedural fixes —
+they carry a flat random tint where the real clutter is textured, and they are always at least
+25 cm behind the object cluster, so the scene has no clutter *on the table* at all, which is what
+the paper-called-a-wood-block case is. Reuse the six tabletop materials in
+`Config/SyntheticWorkbench/surfaces_m7.json` for the distractors, and add flat objects on the
+tabletop. Keep D-069's rule: an actor the mask pass does not render must never occlude a target,
+so tabletop clutter must still sit further from the camera than every target.
 
 **Item 3, where it stands.** `Tools/Python/synthetic_workbench/stable_poses.py` computes stable
 resting orientations from mesh geometry and is verified against a cube (6 poses), a slab (2), a

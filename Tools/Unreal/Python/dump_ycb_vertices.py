@@ -30,6 +30,7 @@ for entry in entries:
         continue
 
     vertices = []
+    triangles = []
     section = 0
     while True:
         try:
@@ -43,8 +44,19 @@ for entry in entries:
         section_vertices = result[0]
         if not section_vertices:
             break
+        base = len(vertices)
         for vertex in section_vertices:
             vertices.append([float(vertex.x), float(vertex.y), float(vertex.z)])
+        # Triangles are needed as well as vertices: the centre of mass of a C-shaped object
+        # like a clamp is nowhere near the centroid of its convex hull, which swallows the
+        # whole opening between the jaws.
+        section_triangles = result[1]
+        for index in range(0, len(section_triangles) - 2, 3):
+            triangles.append([
+                base + int(section_triangles[index]),
+                base + int(section_triangles[index + 1]),
+                base + int(section_triangles[index + 2]),
+            ])
         section += 1
         if section > 16:
             break
@@ -55,7 +67,9 @@ for entry in entries:
     report["objects"][name] = {
         "mesh": str(mesh_path),
         "vertex_count": len(vertices),
+        "triangle_count": len(triangles),
         "vertices": vertices,
+        "triangles": triangles,
     }
 
 output_path = os.path.join(

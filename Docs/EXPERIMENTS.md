@@ -1006,3 +1006,55 @@ per-class differences under 0.025 mean nothing.
 **What would falsify the direction.** A change in 21-class mAP within ±0.01 of 0.760 means the gap,
 though real and large in grey levels, does not cost this detector anything — and the next thing to
 try would be the spatial correlation the augmentation does not model, not more amplitude.
+
+## E-021 outcome — sensor noise is real, large, and net harmful at this amplitude
+
+**Date:** 2026-08-06. `detector_v6_noise`, trained on the byte-identical v5 dataset with the
+measured noise added to the training split and nothing else changed.
+
+| real, 21-class | v5 | repeat (floor) | + noise |
+|---|---|---|---|
+| mAP@0.5 | 0.7604 | 0.7565 | **0.7483** |
+| precision | 0.7046 | 0.6941 | **0.6623** |
+| recall | 0.7687 | 0.7605 | **0.7402** |
+| false positives | 701 | 729 | **821** |
+
+**Prediction 1 is falsified in the informative direction.** It was declared that mAP would rise by
+more than 0.01 if matching sensor statistics matters. It fell by 0.012 — past the floor, so this is
+not nothing; adding white noise at the measured per-pixel amplitude *costs* accuracy.
+
+**Prediction 3 is wrong and worth noting.** Synthetic test accuracy was expected to fall, since the
+model now trains on degraded images and is tested on clean ones. It did not move at all: 0.9862 to
+0.9860. Whatever the augmentation does, it does not cost the model its own distribution.
+
+**Prediction 2, declared weak, gets no support.** The gains and the losses are both spread across
+dark classes.
+
+| class | v5 | + noise | delta |
+|---|---|---|---|
+| 035_power_drill | 0.594 | **0.763** | **+0.168** |
+| 061_foam_brick | 0.751 | 0.780 | +0.029 |
+| 002_master_chef_can | 0.963 | 0.983 | +0.020 |
+| 051_large_clamp | 0.938 | 0.889 | −0.049 |
+| 007_tuna_fish_can | 0.983 | 0.893 | −0.090 |
+| 040_large_marker | 0.828 | 0.729 | −0.100 |
+| 052_extra_large_clamp | 0.332 | 0.159 | −0.173 |
+
+**The power drill result is the one that should not be thrown away.** +0.168 is the largest
+single-class gain this milestone has produced by any means, on a class that has resisted every
+previous change, and it is seven times the per-class noise floor. Whatever the augmentation does
+for the drill is real.
+
+**A mechanism that fits, stated as a hypothesis.** Real demosaiced sensor noise is spatially
+correlated; this augmentation is white. At equal per-pixel variance, white noise destroys far more
+fine detail than correlated noise does, because its energy sits entirely at the high spatial
+frequencies where texture lives. The classes that lost are the ones that need fine texture to be
+told apart — the two clamps differ from each other almost only in size, the marker is a small
+object with printed text, the tuna can has a detailed lid. The class that gained is a large,
+strongly-shaped object whose real photographs are noise-dominated. That is consistent, and it is
+not established.
+
+**What follows.** The augmentation is not adopted. The next form of the question is spatial
+correlation, not amplitude: a correlated noise field at the same per-pixel variance would test the
+hypothesis directly, and it is a change to one function. Reducing the amplitude instead would only
+scale a model that is the wrong shape.
