@@ -1498,3 +1498,39 @@ attributable, which is the price that was accepted going in.
 
 **Held-out synthetic accuracy rose slightly**, 0.9894 to 0.9907, so none of this is the model
 failing to fit its own data.
+
+## E-026 — Stacking, declared before the result
+
+**Date:** 2026-08-06. `detector_v11_final`, declared while it trains. One change against v10: objects
+rest on one another, up to two pairs per frame. Same augmentation, same seeds, same recipe.
+
+**Measured on the generated frames before training, which is the lesson E-025 paid for.**
+
+| | v10 | v11 | real |
+|---|---|---|---|
+| box more than half covered by another's | 2.4% | **8.9%** | 16.6% |
+| instances below 90% visible | 12.4% | **26.0%** | — |
+| instances below 50% visible | 1.5% | **4.0%** | — |
+
+Rather more than half the overlap gap, and a second effect that was not the aim: real occlusion
+doubled. Our distractors cannot occlude a target by construction (D-069), so until now the only
+occlusion in the dataset came from targets standing beside each other. Objects resting on one
+another produce it naturally.
+
+**Predictions.**
+
+1. `037_scissors` improves past 0.10 from 0.074. It is the class whose failure has a named
+   mechanism — 81% of real scissors lie on a sugar box and the detector calls them one — and this
+   is the only change that has ever addressed it. **If scissors do not move, the mechanism was
+   wrong**, and three probes were spent on a hypothesis that does not hold.
+2. mAP@0.5 rises past 0.816, more than the floor above v10's 0.8059.
+3. Recall does not fall below 0.79. Stacking hides parts of objects, so some loss is expected;
+   more than 0.02 would mean the occlusion it adds costs more than the context it teaches.
+4. Classes that never stack — the pitcher, the cleanser, the tall boxes, which are bases rather
+   than riders — stay within noise.
+
+**What would falsify the bundle as a whole.** If this lands within noise of v10, then between the
+architecture (closed by a synthetic mAP of 0.99), the operating threshold (worth 0.007 of F1) and
+three scene changes, this renderer has reached what it can do on this benchmark at this scale, and
+the remaining gap is the scan detail measured as source-limited in E-014 plus whatever physics
+would add over geometry (D-073).
