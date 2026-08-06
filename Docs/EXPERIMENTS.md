@@ -1341,3 +1341,60 @@ neither surface variety nor tabletop position is what the detector was respondin
 remaining untried option is authored props modelled on the specific real clutter — a keyboard, a
 monitor, a binder — which is a much larger piece of work and should not be started before this
 one has failed.
+
+## E-024 outcome — the clutter works, and not for the declared reason
+
+**Date:** 2026-08-06. `detector_v9_clutter`.
+
+| real, 21-class | v8 | v9 |
+|---|---|---|
+| mAP@0.5 | 0.7786 | **0.7988** |
+| precision | 0.7617 | **0.7791** |
+| recall | 0.6524 | **0.6874** |
+| false positives | 444 | 424 |
+
+All three move past the E-020 floor, in the same direction. **And the declared mechanism did not
+happen.**
+
+**Prediction 1 is falsified.** False positives landing where nothing is annotated were declared to
+fall by more than 15% in count. They went **211 to 207** — 1.9%, flat. Textured surfaces and
+tabletop position are not what the detector was responding to on background. Worth noting where
+that number already stood: at v5 it was 510, and the *pose* change cut it to 211 without being
+aimed at it at all.
+
+**Prediction 2 half holds.** Precision rose 0.017, past the floor as predicted. Recall was declared
+to move within noise and rose **0.035**, twice the floor. The change was supposed to add things the
+detector must not fire on; it instead made the detector find more of what it should.
+
+**Prediction 3 is falsified.** Per-class movement was declared to stay inside noise for every
+target class, on the grounds that nothing here changes what a target looks like:
+
+| class | v8 | v9 | delta |
+|---|---|---|---|
+| 025_mug | 0.400 | **0.676** | +0.277 |
+| 052_extra_large_clamp | 0.442 | 0.517 | +0.075 |
+| 035_power_drill | 0.690 | 0.745 | +0.054 |
+| 037_scissors | 0.009 | 0.040 | +0.031 |
+| 061_foam_brick | 0.844 | 0.793 | −0.051 |
+| 051_large_clamp | 0.506 | 0.459 | −0.047 |
+
+**So the run is adopted and its stated rationale is not.** Three predictions, one held, and the
+thing that improved is not the thing that was aimed at. A plausible reading is that objects sharing
+the tabletop with other solid things is a scene property the detector uses — scale, contact
+shadows, partial adjacency — rather than a negative example it learns to reject. That is a
+hypothesis; the run does not establish it, and the honest summary is that clutter helps for a
+reason this milestone has not identified.
+
+**The correctness audit that mattered, run before training.** The mask pass renders only registered
+actors, so clutter that occluded a target would make the annotation claim pixels the picture does
+not show. Target poses and positions are identical to v8, so occlusion shows up as changed pixels
+inside a target's own mask. Over **403 target instances: none changed by more than 2%**, worst case
+1.11%, and the instance masks are byte-identical to v8. D-069's rule holds empirically, not just by
+construction.
+
+**What this leaves.** Background false positives are 207 and have not moved for two runs. E-024
+declared that if they stayed flat, authored props modelled on the specific real clutter would be
+the remaining option — but the same run says background is no longer where the loss is. Of the 435
+false positives at v9, 213 sit on an annotated object under the wrong label and 207 on background.
+**The larger half is now a labelling problem, not a background problem**, which is a different
+milestone's work.
