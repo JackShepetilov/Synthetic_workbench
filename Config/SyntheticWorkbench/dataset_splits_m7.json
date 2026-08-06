@@ -1,0 +1,58 @@
+{
+  "schema_version": 3,
+  "dataset_name": "synthetic_workbench_m7_twenty_one_class_declared_composition",
+  "renderer_variant": "m7_twenty_one_class_v1",
+  "placement_policy": "declared_composition_pattern_v1",
+  "mask_proxy_warmup_policy": "frame_zero_all_registered_target_and_occluder_roles",
+  "dataset_spec": "dataset_spec_m7.json",
+  "dataset_spec_sha256": "F2EFA9D80CA05A27CBA0CE4F94FE4F0D82257F31598385C528084FB7CF7D1449",
+  "class_ids": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21
+  ],
+  "primary_class_ids": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "base_seed_note": "New base seeds so no M7 frame seed can collide with a frozen M5 or M6 frame seed. The M6 pairing seeds 510001/520001/530001 are deliberately not reused: M7 changes scene geometry, so there is no paired-renderer comparison to preserve.",
+  "splits": {
+    "train": {
+      "base_seed": 710001,
+      "frame_count": 3000,
+      "relative_output": "Saved/SyntheticWorkbench/M7/twenty_one_class_v1/train"
+    },
+    "validation": {
+      "base_seed": 720001,
+      "frame_count": 600,
+      "relative_output": "Saved/SyntheticWorkbench/M7/twenty_one_class_v1/validation"
+    },
+    "test": {
+      "base_seed": 730001,
+      "frame_count": 600,
+      "relative_output": "Saved/SyntheticWorkbench/M7/twenty_one_class_v1/test"
+    }
+  },
+  "dataset_spec_sha256_note": "Refreshed on 5 August after the camera correction in D-064 and before the splits it covers were audited. The pin held 01B2A9F2863D19F9..., written earlier the same day. What moved is the audit's tolerance for the texture-sharpness check, re-derived because the statistic is not scale-invariant and the camera now renders objects at the real size. Nothing in the specification that describes what the generator samples has changed."
+}

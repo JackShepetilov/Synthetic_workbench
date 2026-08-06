@@ -1,0 +1,368 @@
+{
+  "schema_version": 1,
+  "purpose": "Physically stable resting orientations per class, computed from mesh geometry.",
+  "method": {
+    "tool": "Tools/Python/compute_stable_poses.py",
+    "coplanar_merge_degrees": 8.0,
+    "minimum_support_margin_fraction_of_extent": 0.04,
+    "frame": "up_axis_mesh is a unit vector in the mesh's own coordinates; the renderer builds the rotation with FQuat::FindBetweenNormals so no Euler convention is shared between the two",
+    "note": "Poses are kept in descending order of support margin and truncated to the most stable few, because a scan produces many barely-stable slivers."
+  },
+  "objects": {
+    "035_power_drill": {
+      "class_id": 5,
+      "vertex_count": 8194,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            -0.050926,
+            -0.07133,
+            -0.996152
+          ],
+          "support_margin_cm": 1.8969,
+          "support_span_cm": 19.788
+        },
+        {
+          "up_axis_mesh": [
+            0.014283,
+            -0.035514,
+            0.999267
+          ],
+          "support_margin_cm": 1.7545,
+          "support_span_cm": 19.6595
+        },
+        {
+          "up_axis_mesh": [
+            -0.005663,
+            0.007997,
+            0.999952
+          ],
+          "support_margin_cm": 1.3727,
+          "support_span_cm": 17.9942
+        },
+        {
+          "up_axis_mesh": [
+            -0.028218,
+            0.999597,
+            0.002977
+          ],
+          "support_margin_cm": 1.3581,
+          "support_span_cm": 9.8604
+        }
+      ]
+    },
+    "002_master_chef_can": {
+      "class_id": 6,
+      "vertex_count": 8006,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            -0.020102,
+            -0.002888,
+            -0.999794
+          ],
+          "support_margin_cm": 2.7757,
+          "support_span_cm": 13.8359
+        },
+        {
+          "up_axis_mesh": [
+            -0.016669,
+            -0.004574,
+            0.999851
+          ],
+          "support_margin_cm": 2.6969,
+          "support_span_cm": 14.0582
+        }
+      ]
+    },
+    "007_tuna_fish_can": {
+      "class_id": 7,
+      "vertex_count": 8194,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            -0.015902,
+            -0.001393,
+            -0.999873
+          ],
+          "support_margin_cm": 0.7301,
+          "support_span_cm": 11.9363
+        },
+        {
+          "up_axis_mesh": [
+            -0.032541,
+            -0.013386,
+            0.999381
+          ],
+          "support_margin_cm": 0.3962,
+          "support_span_cm": 11.0935
+        }
+      ]
+    },
+    "008_pudding_box": {
+      "class_id": 8,
+      "vertex_count": 8194,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            -0.472008,
+            0.880622,
+            0.041401
+          ],
+          "support_margin_cm": 1.5656,
+          "support_span_cm": 10.9273
+        },
+        {
+          "up_axis_mesh": [
+            0.0431,
+            0.00065,
+            -0.999071
+          ],
+          "support_margin_cm": 1.257,
+          "support_span_cm": 18.1036
+        },
+        {
+          "up_axis_mesh": [
+            -0.021808,
+            -0.006014,
+            0.999744
+          ],
+          "support_margin_cm": 1.2195,
+          "support_span_cm": 16.9638
+        },
+        {
+          "up_axis_mesh": [
+            -0.059761,
+            -0.027236,
+            0.997841
+          ],
+          "support_margin_cm": 1.2149,
+          "support_span_cm": 17.1968
+        }
+      ]
+    },
+    "009_gelatin_box": {
+      "class_id": 9,
+      "vertex_count": 8194,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            0.010518,
+            0.019019,
+            -0.999764
+          ],
+          "support_margin_cm": 2.4796,
+          "support_span_cm": 13.1043
+        },
+        {
+          "up_axis_mesh": [
+            7.3e-05,
+            -0.016853,
+            0.999858
+          ],
+          "support_margin_cm": 2.3658,
+          "support_span_cm": 12.9165
+        },
+        {
+          "up_axis_mesh": [
+            -0.971324,
+            -0.236601,
+            -0.023442
+          ],
+          "support_margin_cm": 1.18,
+          "support_span_cm": 8.5627
+        },
+        {
+          "up_axis_mesh": [
+            0.975487,
+            0.21912,
+            -0.020266
+          ],
+          "support_margin_cm": 1.1718,
+          "support_span_cm": 8.938
+        }
+      ]
+    },
+    "010_potted_meat_can": {
+      "class_id": 10,
+      "vertex_count": 8184,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            0.0351,
+            -0.998513,
+            0.0417
+          ],
+          "support_margin_cm": 1.0917,
+          "support_span_cm": 10.3979
+        },
+        {
+          "up_axis_mesh": [
+            -0.16409,
+            0.984261,
+            0.065603
+          ],
+          "support_margin_cm": 0.8339,
+          "support_span_cm": 10.4589
+        },
+        {
+          "up_axis_mesh": [
+            -0.016475,
+            -0.011488,
+            -0.999798
+          ],
+          "support_margin_cm": 0.4244,
+          "support_span_cm": 11.623
+        }
+      ]
+    },
+    "011_banana": {
+      "class_id": 11,
+      "vertex_count": 8194,
+      "stable_poses": []
+    },
+    "019_pitcher_base": {
+      "class_id": 12,
+      "vertex_count": 8192,
+      "stable_poses": []
+    },
+    "021_bleach_cleanser": {
+      "class_id": 13,
+      "vertex_count": 8194,
+      "stable_poses": []
+    },
+    "024_bowl": {
+      "class_id": 14,
+      "vertex_count": 8194,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            -0.007583,
+            -0.022904,
+            -0.999709
+          ],
+          "support_margin_cm": 5.2886,
+          "support_span_cm": 22.0487
+        },
+        {
+          "up_axis_mesh": [
+            0.008416,
+            -0.081208,
+            -0.996662
+          ],
+          "support_margin_cm": 4.4307,
+          "support_span_cm": 21.1651
+        },
+        {
+          "up_axis_mesh": [
+            -0.000671,
+            0.024315,
+            -0.999704
+          ],
+          "support_margin_cm": 2.8079,
+          "support_span_cm": 18.5283
+        },
+        {
+          "up_axis_mesh": [
+            -0.015499,
+            -0.018509,
+            0.999709
+          ],
+          "support_margin_cm": 1.9262,
+          "support_span_cm": 12.1958
+        }
+      ]
+    },
+    "025_mug": {
+      "class_id": 15,
+      "vertex_count": 8188,
+      "stable_poses": []
+    },
+    "036_wood_block": {
+      "class_id": 16,
+      "vertex_count": 8194,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            -0.221949,
+            -0.975053,
+            -0.003086
+          ],
+          "support_margin_cm": 4.0334,
+          "support_span_cm": 21.7901
+        },
+        {
+          "up_axis_mesh": [
+            0.010996,
+            -0.00669,
+            -0.999917
+          ],
+          "support_margin_cm": 3.95,
+          "support_span_cm": 14.1939
+        },
+        {
+          "up_axis_mesh": [
+            0.029128,
+            -0.015681,
+            0.999453
+          ],
+          "support_margin_cm": 3.8638,
+          "support_span_cm": 14.2521
+        },
+        {
+          "up_axis_mesh": [
+            0.981718,
+            -0.190296,
+            0.004091
+          ],
+          "support_margin_cm": 3.3778,
+          "support_span_cm": 21.856
+        }
+      ]
+    },
+    "037_scissors": {
+      "class_id": 17,
+      "vertex_count": 8188,
+      "stable_poses": []
+    },
+    "040_large_marker": {
+      "class_id": 18,
+      "vertex_count": 8192,
+      "stable_poses": []
+    },
+    "051_large_clamp": {
+      "class_id": 19,
+      "vertex_count": 8178,
+      "stable_poses": [
+        {
+          "up_axis_mesh": [
+            -0.043478,
+            0.051175,
+            -0.997743
+          ],
+          "support_margin_cm": 2.1542,
+          "support_span_cm": 18.6743
+        },
+        {
+          "up_axis_mesh": [
+            0.135837,
+            -0.057319,
+            0.989072
+          ],
+          "support_margin_cm": 1.2913,
+          "support_span_cm": 13.376
+        }
+      ]
+    },
+    "052_extra_large_clamp": {
+      "class_id": 20,
+      "vertex_count": 8184,
+      "stable_poses": []
+    },
+    "061_foam_brick": {
+      "class_id": 21,
+      "vertex_count": 8194,
+      "stable_poses": []
+    }
+  }
+}

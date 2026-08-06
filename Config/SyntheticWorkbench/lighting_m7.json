@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "purpose": "Per-frame scene lighting for the M7 twenty-one class dataset.",
+  "rationale": [
+    "The real calibration scenes are not one lighting condition, they are at least two.",
+    "Measured over the bottom fifth of the frame, scenes 50 and 51 give tabletop means of",
+    "143.8 and 169.9 while scenes 54, 56 and 57 give 56.5, 43.0 and 44.5. The overall",
+    "median of 59.8 describes neither group; it lands in the darker one only because three",
+    "of the five scenes are dark.",
+    "Calibrating the synthetic tabletop to that median fitted a point estimate to a",
+    "distribution with two modes, and it did real damage: reaching 59.8 required a board",
+    "dark enough that black objects stopped being distinguishable from the table they sit",
+    "on. The board is now at the real material colours and the level is randomised instead."
+  ],
+  "key": {
+    "note": [
+      "The point light is randomised separately through the rig's own light_intensity range",
+      "and contributes the soft shadows that real frames do have. It was moved to 250 cm",
+      "above the table with a 1500 cm attenuation radius, which drops its falloff across the",
+      "table from a visible pool to a factor of 1.06, after the pool was pointed out as",
+      "looking like a flash."
+    ],
+    "point_light_intensity_range": [
+      2.1,
+      14.0
+    ],
+    "draw": "logarithmic for M7, uniform for earlier milestones"
+  },
+  "fill": {
+    "kind": "directional",
+    "actor_prefix": "SW_M7_DirFill_",
+    "count": 3,
+    "intensity": 1.1,
+    "cast_shadows": false,
+    "directions_pitch_yaw": [
+      [
+        -35.0,
+        40.0
+      ],
+      [
+        -30.0,
+        160.0
+      ],
+      [
+        -25.0,
+        280.0
+      ]
+    ],
+    "note": [
+      "Directional, not a sky light. A sky light's contribution travels through global",
+      "illumination, Lumen only worked with the capture's rendering state persisted, and",
+      "that persistence is what stopped every long run at exactly frame 700 with a single",
+      "3.4 GiB allocation. Turning it off doubled the reach to 1360 frames and took the",
+      "ambient with it: object over table fell from 0.63 to 0.40 and the object",
+      "tenth-percentile-over-median to zero, leaving objects nearly black.",
+      "Three directional lights restore it - object over table came back to 0.64 - and",
+      "need no global illumination, so long runs remain possible. They have no distance",
+      "falloff either, so they do not reintroduce the pool of light that made the scene",
+      "look flash-lit. Shadows are off: they stand in for light arriving after bouncing,",
+      "and the key light already supplies the soft shadows the real frames have."
+    ]
+  },
+  "ambient": {
+    "actor_tag": "SWM7Ambient",
+    "intensity_min": 1.4,
+    "intensity_max": 1.4,
+    "note": [
+      "Live again. This was pinned to 0.0 while the sky light was believed to be unusable,",
+      "and the rig sets the tagged actor's intensity every frame, so every subsequent test of",
+      "the sky light was run against a light the rig had just switched off. That is why three",
+      "global illumination methods each produced byte-identical renders.",
+      "Fixed rather than randomised: a sky light's contribution updates on the render thread",
+      "while the capture reads it in the same game-thread call, so per-frame variation does",
+      "not reach the frame. Level variation comes from the point light."
+    ]
+  }
+}

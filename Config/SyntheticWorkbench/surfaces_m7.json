@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "purpose": "Per-frame randomization of the table surface for the M7 twenty-one class dataset.",
+  "rationale": [
+    "The table carried one fixed material, the calibration checkerboard, chosen to match the",
+    "real tablecloth. Looking at one frame from each of the twelve YCB-V test scenes shows",
+    "that cloth in two of them; the rest are a whiteboard room with black tables, a classroom",
+    "with round wooden tables and chairs, plain wood desks, and office desks with keyboards",
+    "and monitors. Matching one of twelve is not matching the target domain.",
+    "The published practice is to randomize the surrounding surfaces rather than match them.",
+    "BlenderProc4BOP, which produced the official synthetic training images for this dataset,",
+    "assigns a random PBR material from the CC0 Textures library to the room walls of every",
+    "image. A controlled comparison on an industrial detection task found random backgrounds",
+    "beating domain-specific ones outright, while realistic object textures beat random ones",
+    "by about a point - variety in the surround matters more than its fidelity.",
+    "The seven materials listed here already existed; the table was pinned to the seventh so",
+    "that levels could be calibrated against the real photographs."
+  ],
+  "table": {
+    "actor_tag": "SWM7Table",
+    "actor_label_fallback": "SW_M1_Table",
+    "materials": [
+      "/Game/SyntheticWorkbench/Materials/M7Surfaces/MI_M7_Table_01_light_oak",
+      "/Game/SyntheticWorkbench/Materials/M7Surfaces/MI_M7_Table_02_white_melamine",
+      "/Game/SyntheticWorkbench/Materials/M7Surfaces/MI_M7_Table_04_dark_grey_painted_metal",
+      "/Game/SyntheticWorkbench/Materials/M7Surfaces/MI_M7_Table_05_polished_concrete",
+      "/Game/SyntheticWorkbench/Materials/M7Surfaces/MI_M7_Table_06_green_cutting_mat_rubber",
+      "/Game/SyntheticWorkbench/Materials/M7Surfaces/MI_M7_Table_07_calibration_checkerboard"
+    ],
+    "note": [
+      "One is chosen per frame from the frame seed, on its own salt so that adding this does",
+      "not shift any stream that was measured before it existed.",
+      "Brushed stainless steel was removed after measurement: 11.2 percent of the instances standing on it fall below the mask-boundary contrast limit, against 0.0 to 0.2 percent on the other six, and no real instance fails that check at all. It is also the one material with no counterpart in the twelve real scenes, which are black desks, wood and cloth."
+    ],
+    "tint_min": 0.3,
+    "tint_max": 0.75,
+    "tint_note": [
+      "A random multiplier on the tabletop albedo per frame, on top of the material choice.",
+      "It does two things at once. The table renders 3.03 times brighter than the real tables",
+      "while the objects on it sit at 1.26, so it is over-lit relative to what stands on it -",
+      "these materials were authored under the missing sRGB encode and the checkerboard was",
+      "explicitly recomputed for it. And a single albedo per material is less variety than the",
+      "randomization is meant to provide.",
+      "Centred near 0.49, which is what brings the table to the real level once the lights come",
+      "down to put the objects at 1.0: output goes as albedo^1.22 under the corrected encode."
+    ]
+  }
+}

@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "license": "CC BY 4.0",
   "source_page": "https://www.ycbbenchmarks.com/object-models/",
   "objects": [
@@ -11,7 +11,11 @@
       "archive_bytes": 11434893,
       "archive_sha256": "0F084B0212274700D416384B9BC290521257D2B15AB66F68768A6A22806226B6",
       "unreal_mesh": "/Game/SyntheticWorkbench/YCB/003_CrackerBox_FBX/SM_003_CrackerBox",
-      "expected_size_cm": [7.180001, 16.403601, 21.343700]
+      "expected_size_cm": [
+        7.180001,
+        16.403601,
+        21.3437
+      ]
     },
     {
       "class_id": 2,
@@ -21,7 +25,11 @@
       "archive_bytes": 12636314,
       "archive_sha256": "38E5820B942E7DB501BA105CFB42BA8B470F27540DBAB95324105A52DE8617C6",
       "unreal_mesh": "/Game/SyntheticWorkbench/YCB/004_SugarBox_FBX/SM_004_SugarBox",
-      "expected_size_cm": [4.949600, 9.416200, 17.601500]
+      "expected_size_cm": [
+        4.9496,
+        9.4162,
+        17.6015
+      ]
     },
     {
       "class_id": 3,
@@ -31,7 +39,11 @@
       "archive_bytes": 10606298,
       "archive_sha256": "264F28559475E8E548B20420A7B6DB944B4B27471039A73733D2C08A4BA2CC3D",
       "unreal_mesh": "/Game/SyntheticWorkbench/YCB/005_TomatoSoupCan_FBX/SM_005_TomatoSoupCan",
-      "expected_size_cm": [6.791100, 6.774300, 10.185500]
+      "expected_size_cm": [
+        6.7911,
+        6.7743,
+        10.1855
+      ]
     },
     {
       "class_id": 4,
@@ -41,7 +53,11 @@
       "archive_bytes": 10703139,
       "archive_sha256": "992621F78A4FA6267DA71418E530CD547BD066775DA0242E578DDFB561D7CB5D",
       "unreal_mesh": "/Game/SyntheticWorkbench/YCB/006_MustardBottle_FBX/SM_006_MustardBottle",
-      "expected_size_cm": [9.719800, 6.662101, 19.130100]
+      "expected_size_cm": [
+        9.7198,
+        6.662101,
+        19.1301
+      ]
     },
     {
       "class_id": 5,
@@ -51,7 +67,285 @@
       "archive_bytes": 7352747,
       "archive_sha256": "23D00071CAB2161B99F21D8D317C516977E32F1F893E37D8BC4EDC71A3FFE02C",
       "unreal_mesh": "/Game/SyntheticWorkbench/YCB/035_PowerDrill_FBX/SM_035_PowerDrill",
-      "expected_size_cm": [18.420702, 18.751499, 5.729300]
+      "expected_size_cm": [
+        18.420702,
+        18.751499,
+        5.7293
+      ]
+    },
+    {
+      "class_id": 6,
+      "ycb_id": "002_master_chef_can",
+      "class_name": "002_master_chef_can",
+      "ycbv_object_id": 1,
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/002_master_chef_can_google_16k.tgz",
+      "archive_bytes": 11741544,
+      "archive_sha256": "2F8DCC63E243911C546058476C35276448601997F5E658296CCDF4A83AF24C10",
+      "normalized_fbx": "Data/Normalized/YCB/002_master_chef_can/002_master_chef_can_normalized.fbx",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/002_MasterChefCan_FBX/SM_002_MasterChefCan",
+      "expected_size_cm": [
+        10.2529,
+        10.2377,
+        14.0177
+      ],
+      "registered_in_milestone": 7
+    },
+    {
+      "class_id": 7,
+      "ycb_id": "007_tuna_fish_can",
+      "class_name": "007_tuna_fish_can",
+      "ycbv_object_id": 6,
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/007_tuna_fish_can_google_16k.tgz",
+      "archive_bytes": 8938529,
+      "archive_sha256": "B44BDE265F9EBAB879680AD843FAFEDB9C6549C7414F7325C66FAA49207CD502",
+      "normalized_fbx": "Data/Normalized/YCB/007_tuna_fish_can/007_tuna_fish_can_normalized.fbx",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/007_TunaFishCan_FBX/SM_007_TunaFishCan",
+      "expected_size_cm": [
+        8.5559,
+        8.554,
+        3.3538
+      ],
+      "registered_in_milestone": 7
+    },
+    {
+      "class_id": 8,
+      "ycb_id": "008_pudding_box",
+      "class_name": "008_pudding_box",
+      "ycbv_object_id": 7,
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/008_pudding_box_google_16k.tgz",
+      "archive_bytes": 10164954,
+      "archive_sha256": "3C7EA25076552304A570ABEF26146EE5621E0A7B432EC435B42D0AABE8273440",
+      "normalized_fbx": "Data/Normalized/YCB/008_pudding_box/008_pudding_box_normalized.fbx",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/008_PuddingBox_FBX/SM_008_PuddingBox",
+      "expected_size_cm": [
+        13.793799,
+        12.8756,
+        3.8889
+      ],
+      "registered_in_milestone": 7
+    },
+    {
+      "class_id": 9,
+      "ycb_id": "009_gelatin_box",
+      "class_name": "009_gelatin_box",
+      "ycbv_object_id": 8,
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/009_gelatin_box_google_16k.tgz",
+      "archive_bytes": 9815773,
+      "archive_sha256": "426B76C4A63C7EC719D0C78A9570871C2CDAD7671A47B3A831B303740083C5B5",
+      "normalized_fbx": "Data/Normalized/YCB/009_gelatin_box/009_gelatin_box_normalized.fbx",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/009_GelatinBox_FBX/SM_009_GelatinBox",
+      "expected_size_cm": [
+        8.9404,
+        10.1108,
+        3.0074
+      ],
+      "registered_in_milestone": 7
+    },
+    {
+      "class_id": 10,
+      "ycb_id": "010_potted_meat_can",
+      "class_name": "010_potted_meat_can",
+      "ycbv_object_id": 9,
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/010_potted_meat_can_google_16k.tgz",
+      "archive_bytes": 9656325,
+      "archive_sha256": "197F0741D40C740E94BCCB11DEC6BE7A4D6473DD3D140F500A0B4357EFCAB604",
+      "normalized_fbx": "Data/Normalized/YCB/010_potted_meat_can/010_potted_meat_can_normalized.fbx",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/010_PottedMeatCan_FBX/SM_010_PottedMeatCan",
+      "expected_size_cm": [
+        10.208499,
+        6.0103,
+        8.3543
+      ],
+      "registered_in_milestone": 7
+    },
+    {
+      "class_id": 11,
+      "ycb_id": "011_banana",
+      "class_name": "011_banana",
+      "ycbv_object_id": 10,
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/011_banana_google_16k.tgz",
+      "archive_bytes": 5715660,
+      "archive_sha256": "BAD03E98066DEC02EA1536FF2FA58F068EFA97E9DBC89FCEB4418F1EC633C881",
+      "normalized_fbx": "Data/Normalized/YCB/011_banana/011_banana_normalized.fbx",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/011_Banana_FBX/SM_011_Banana",
+      "expected_size_cm": [
+        10.894202,
+        17.844701,
+        3.674
+      ],
+      "registered_in_milestone": 7
+    },
+    {
+      "class_id": 12,
+      "ycb_id": "019_pitcher_base",
+      "class_name": "019_pitcher_base",
+      "ycbv_object_id": 11,
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/019_pitcher_base_google_16k.tgz",
+      "archive_bytes": 7017301,
+      "archive_sha256": "CBA78F0521F38B98D43B648BF68FD788373B43628F1941F476A5ADB35819A8AA",
+      "normalized_fbx": "Data/Normalized/YCB/019_pitcher_base/019_pitcher_base_normalized.fbx",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/019_PitcherBase_FBX/SM_019_PitcherBase",
+      "expected_size_cm": [
+        14.913401,
+        14.482901,
+        24.2387
+      ],
+      "registered_in_milestone": 7
+    },
+    {
+      "class_id": 13,
+      "ycb_id": "021_bleach_cleanser",
+      "class_name": "021_bleach_cleanser",
+      "ycbv_object_id": 12,
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/021_bleach_cleanser_google_16k.tgz",
+      "archive_bytes": 10668522,
+      "archive_sha256": "2D71162158F5B51089A08EA12180D47A6480F4BA986AF0C887A93AD5FC867588",
+      "normalized_fbx": "Data/Normalized/YCB/021_bleach_cleanser/021_bleach_cleanser_normalized.fbx",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/021_BleachCleanser_FBX/SM_021_BleachCleanser",
+      "expected_size_cm": [
+        10.2433,
+        6.7699,
+        25.058001
+      ],
+      "registered_in_milestone": 7
+    },
+    {
+      "class_id": 14,
+      "ycb_id": "024_bowl",
+      "class_name": "024_bowl",
+      "ycbv_object_id": 13,
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/024_bowl_google_16k.tgz",
+      "archive_bytes": 7253020,
+      "archive_sha256": "AC73B566D4F17C3CD5956684875C3A20DD4C8777821DF62F5FEE81F6B7751868",
+      "normalized_fbx": "Data/Normalized/YCB/024_bowl/024_bowl_normalized.fbx",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/024_Bowl_FBX/SM_024_Bowl",
+      "expected_size_cm": [
+        16.146299,
+        16.116399,
+        5.5009
+      ],
+      "registered_in_milestone": 7
+    },
+    {
+      "class_id": 15,
+      "ycb_id": "025_mug",
+      "class_name": "025_mug",
+      "ycbv_object_id": 14,
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/025_mug_google_16k.tgz",
+      "archive_bytes": 7658239,
+      "archive_sha256": "4B640AFC1BAAA940B66948D1E59426D8DA2C5A16558C7C7A118BBE28D0737DE5",
+      "normalized_fbx": "Data/Normalized/YCB/025_mug/025_mug_normalized.fbx",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/025_Mug_FBX/SM_025_Mug",
+      "expected_size_cm": [
+        11.6984,
+        9.3131,
+        8.1303
+      ],
+      "registered_in_milestone": 7
+    },
+    {
+      "class_id": 16,
+      "ycb_id": "036_wood_block",
+      "class_name": "036_wood_block",
+      "ycbv_object_id": 16,
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/036_wood_block_google_16k.tgz",
+      "archive_bytes": 11493368,
+      "archive_sha256": "DF2D86634812E5D3AEECFBFC18F134921538C0093176EAA8247524EA0E684075",
+      "normalized_fbx": "Data/Normalized/YCB/036_wood_block/036_wood_block_normalized.fbx",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/036_WoodBlock_FBX/SM_036_WoodBlock",
+      "expected_size_cm": [
+        10.3917,
+        10.346401,
+        20.600299
+      ],
+      "registered_in_milestone": 7
+    },
+    {
+      "class_id": 17,
+      "ycb_id": "037_scissors",
+      "class_name": "037_scissors",
+      "ycbv_object_id": 17,
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/037_scissors_google_16k.tgz",
+      "archive_bytes": 4725522,
+      "archive_sha256": "A70D2BE8FAE0D79C398FFD360385C885EFF32AC5EB608FF4F2ADA4F585A994B8",
+      "normalized_fbx": "Data/Normalized/YCB/037_scissors/037_scissors_normalized.fbx",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/037_Scissors_FBX/SM_037_Scissors",
+      "expected_size_cm": [
+        9.608001,
+        20.1524,
+        1.5671
+      ],
+      "registered_in_milestone": 7
+    },
+    {
+      "class_id": 18,
+      "ycb_id": "040_large_marker",
+      "class_name": "040_large_marker",
+      "ycbv_object_id": 18,
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/040_large_marker_google_16k.tgz",
+      "archive_bytes": 4902250,
+      "archive_sha256": "393D956DA5F6CFE50614829FAF4755BDB786C7DB95ABC1488F3B60505B1E2740",
+      "normalized_fbx": "Data/Normalized/YCB/040_large_marker/040_large_marker_normalized.fbx",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/040_LargeMarker_FBX/SM_040_LargeMarker",
+      "expected_size_cm": [
+        2.102199,
+        12.0969,
+        1.8895
+      ],
+      "registered_in_milestone": 7
+    },
+    {
+      "class_id": 19,
+      "ycb_id": "051_large_clamp",
+      "class_name": "051_large_clamp",
+      "ycbv_object_id": 19,
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/051_large_clamp_google_16k.tgz",
+      "archive_bytes": 5665272,
+      "archive_sha256": "C032105498949C61B71A7C9893D2BED9CE617ED62B89085808AB3DEFF1311F62",
+      "normalized_fbx": "Data/Normalized/YCB/051_large_clamp/051_large_clamp_normalized.fbx",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/051_LargeClamp_FBX/SM_051_LargeClamp",
+      "expected_size_cm": [
+        12.0041,
+        17.1074,
+        3.9172
+      ],
+      "registered_in_milestone": 7
+    },
+    {
+      "class_id": 20,
+      "ycb_id": "052_extra_large_clamp",
+      "class_name": "052_extra_large_clamp",
+      "ycbv_object_id": 20,
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/052_extra_large_clamp_google_16k.tgz",
+      "archive_bytes": 7603758,
+      "archive_sha256": "326015EF227C0EB21E9BD4080449F442335F26CBD3C2CC09929984804A5B796C",
+      "normalized_fbx": "Data/Normalized/YCB/052_extra_large_clamp/052_extra_large_clamp_normalized.fbx",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/052_ExtraLargeClamp_FBX/SM_052_ExtraLargeClamp",
+      "expected_size_cm": [
+        20.995399,
+        16.4344,
+        3.6317
+      ],
+      "registered_in_milestone": 7
+    },
+    {
+      "class_id": 21,
+      "ycb_id": "061_foam_brick",
+      "class_name": "061_foam_brick",
+      "ycbv_object_id": 21,
+      "archive_url": "https://ycb-benchmarks.s3.amazonaws.com/data/google/061_foam_brick_google_16k.tgz",
+      "archive_bytes": 5906030,
+      "archive_sha256": "945DE5118D459A02AE65DB06725FC08FDB84C66AE3EFEFB97CFFD599FEF679FA",
+      "normalized_fbx": "Data/Normalized/YCB/061_foam_brick/061_foam_brick_normalized.fbx",
+      "unreal_mesh": "/Game/SyntheticWorkbench/YCB/061_FoamBrick_FBX/SM_061_FoamBrick",
+      "expected_size_cm": [
+        5.256001,
+        7.7874,
+        5.1193
+      ],
+      "registered_in_milestone": 7
     }
-  ]
+  ],
+  "class_catalog": "Config/SyntheticWorkbench/ycbv_object_catalog.json",
+  "note": "Class identifiers 1-5 keep their Milestone 1-6 meaning and their entries are unchanged. Identifiers 6-21 were added in Milestone 7; their archive hashes and expected sizes were measured from the downloaded archives and the Blender normalization reports, not copied from the acquisition summary."
 }

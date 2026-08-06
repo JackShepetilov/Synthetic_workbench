@@ -1,0 +1,190 @@
+{
+  "schema_version": 1,
+  "purpose": "Photographic backdrop behind the capture table for the M7 twenty-one class dataset.",
+  "rationale": [
+    "M6 placed the table in an unbounded void, and 28.3 percent of its false positives on",
+    "real images landed on background that carried no annotation at all. A void teaches the",
+    "detector nothing about what background looks like, so anything textured became a",
+    "candidate object at evaluation time.",
+    "The backdrop is a plane carrying a photograph of an ordinary interior. It is unlit:",
+    "the photograph already contains the lighting of the room it was taken in, and lighting",
+    "it again would apply our key and fill on top of light that is already baked in."
+  ],
+  "plane": {
+    "width_cm": 600.0,
+    "height_cm": 460.0,
+    "actor_tag": "SWM7Backdrop",
+    "coverage_note": [
+      "The plane half-width is 300 cm and half-height 230 cm, set by hand on the actor.",
+      "Worst case is the farthest camera at 78 cm, the widest field of view at 68 degrees and",
+      "the farthest backdrop at 300 cm, giving 378 cm from camera to plane centre. The",
+      "condition W(cos phi - tan(fov/2) sin phi) >= tan(fov/2) D then needs 276 cm of",
+      "half-width against the 300 available, and 207 cm of half-height against 230.",
+      "The room walls were removed once the backdrop covered the frustum. They were never",
+      "visible behind it, and their position was what kept the plane small and close."
+    ],
+    "orientation_note": [
+      "Set by hand on SW_M7_Backdrop in L_M1_Capture: pitch 0, roll 90, scale (6.0, 4.6, 1).",
+      "Centre height is -45, putting the lower edge at -275. That edge has to sit below the",
+      "bottom of the frustum, which at the closest plane distance the field-of-view fit",
+      "produces reaches about -259; at -200 it did not, and 46 of 120 frames showed void.",
+      "Recorded here for the audit trail. The generator reads the actor's own rotation and",
+      "replaces the yaw component alone."
+    ]
+  },
+  "placement": {
+    "yaw_jitter_degrees": 6.0,
+    "yaw_jitter_note": [
+      "The plane is centred on the view axis but not held exactly perpendicular to it, so",
+      "the background is not identically fronto-parallel in every frame.",
+      "The jitter is small because it is expensive. Rotating the plane pushes its far edge",
+      "to a depth of D + W sin(phi), and it is that edge which sets the angle the plane",
+      "covers, so the requirement is W(cos phi - tan(fov/2) sin phi) >= tan(fov/2) D rather",
+      "than the naive W cos phi. An earlier 20 degree jitter looked safe under the naive form",
+      "and left black wedges at the frame edge in every one of 120 pilot frames."
+    ],
+    "yaw_offset_from_camera_degrees": -90.0,
+    "yaw_offset_note": [
+      "Turning the plane by this much from the camera azimuth points its un-mirrored face at",
+      "the camera. Which face that is depends on the winding of the plane mesh's UVs, so it",
+      "was established by looking at a render rather than derived: a constructed rotation",
+      "produced a mirrored, upside-down image. Flipping this by 180 is the correction if the",
+      "backdrop ever renders mirrored again.",
+      "Pitch, roll and scale are deliberately absent from this file as inputs: they live on",
+      "the actor in the level and the generator must not reconstruct them."
+    ],
+    "fit_to_field_of_view": {
+      "safety_margin": 0.92,
+      "distance_min_cm": 150.0,
+      "distance_max_cm": 520.0,
+      "note": [
+        "The plane's distance is derived per frame from the field of view that frame drew,",
+        "instead of being sampled independently. Held at a fixed distance the plane subtends",
+        "78 degrees while the camera sees 55 to 68, so background content was magnified by a",
+        "constant 1.20 relative to looking through a window at the same scene. Derived, the",
+        "subtended angle tracks the camera and the magnification becomes 0.96 to 1.18,",
+        "centred rather than systematically high.",
+        "The 13 percent by which the plane still exceeds the camera is the coverage margin:",
+        "the safety factor here plus the yaw jitter. It cannot go to zero without the plane",
+        "edge walking into frame. Photographs framed at about 75 degrees rather than 65 would",
+        "absorb it exactly."
+      ]
+    }
+  },
+  "brightness": {
+    "minimum": 0.6,
+    "maximum": 2.4,
+    "note": "Multiplies the emissive output so the backdrop exposure varies between frames. With the sRGB encode on, a multiplier near 1 renders the photograph roughly as it looks, which is what an unlit emissive plane should do; the old 0.92-2.85 existed to fight the missing encode. Dimming it to 0.05-0.33 alongside the lights took the frame's 90th percentile down to 99 against a real 228 - the backdrop is where most of the bright pixels in a frame come from.",
+    "calibration_target": {
+      "measured_on": "real_split_m7 calibration scenes 50, 51, 54, 56, 57; sealed test untouched",
+      "method": [
+        "Both populations measured identically: objects through a box in each case, the",
+        "synthetic box derived from the instance mask."
+      ],
+      "real": {
+        "frame_median": 66.09,
+        "frame_p90_over_p50": 3.2,
+        "frame_p99_over_p50": 3.86,
+        "clipped_fraction": 0.0625,
+        "background_mean": 99.91,
+        "tabletop_mean": 59.79,
+        "tabletop_p90_over_p50": 1.84,
+        "object_over_background": 1.16,
+        "object_p10_over_p50": 0.16,
+        "object_p90_over_p50": 2.54,
+        "images": 54
+      },
+      "synthetic": {
+        "frame_median": 48.73,
+        "frame_p90_over_p50": 3.25,
+        "frame_p99_over_p50": 4.66,
+        "clipped_fraction": 0.02,
+        "background_mean": 98.25,
+        "tabletop_mean": 56.32,
+        "tabletop_p90_over_p50": 1.83,
+        "object_over_background": 1.28,
+        "object_p10_over_p50": 0.18,
+        "object_p90_over_p50": 2.89,
+        "frames": 120
+      },
+      "settings_that_produce_it": {
+        "backdrop_brightness": [
+          0.92,
+          2.85
+        ],
+        "light_intensity": [
+          9.7,
+          24.3
+        ],
+        "sky_light_intensity": 2.0,
+        "tone_curve_amount": 0.5,
+        "post_process_blend_weight": 1.0,
+        "tabletop": "MI_M7_Table_07_calibration_checkerboard, dark 22 light 45, mean 33 sRGB",
+        "object_material": "M_SW_YCBObject, one instance per class, Specular 0.5"
+      },
+      "the_setting_that_gated_everything": [
+        "RgbCapture carried a post-process blend weight of zero, which blends the",
+        "component's own settings in at zero strength. Manual exposure, the bloom, depth of",
+        "field and motion blur overrides and the entire film curve had never taken effect,",
+        "and every tonemapper value tried against them measured as a 0.3 grey level no-op,",
+        "including a deliberately extreme film slope of 2.0 used as a control."
+      ],
+      "why_half_the_tone_curve": [
+        "At full strength the frame never clips against 6.25 percent of real pixels clipped,",
+        "and frame p90/p50 runs 21 percent low. Bypassed entirely the frame matches but the",
+        "objects gain contrast they should not have: p90/p50 22 percent high, p10/p50 52.",
+        "Summed across the ten statistics the extremes score 178 and 175 and half scores 156.",
+        "Bypassing the curve was not an improvement, it was a trade; half is the compromise."
+      ],
+      "residual": [
+        "The frame median stays about a quarter low under every tonemapper setting tried,",
+        "while background and tabletop each match within 6 percent. That is composition, not",
+        "level: 41.6 percent of synthetic pixels fall below 40 against 34.8 percent of real",
+        "ones, and the synthetic upper half is brighter than the real one, so the table",
+        "occupies more of the frame here than it does there.",
+        "Clipping is still only a third of the real figure. The scene contains no light",
+        "source, window or bright specular in frame, so there is little to blow out."
+      ]
+    }
+  },
+  "textures_note": [
+    "Twenty-eight interiors generated to the brief in",
+    "Data/Source/Textures/Backdrops/BRIEF.md, each reviewed image by image against the",
+    "twenty-one class exclusion list rather than on the generator's own report.",
+    "Numbers 21 to 28 were made to a revised brief that forbids a desk, counter or floor in",
+    "the foreground: the earlier twenty often carry one, and it met the scene's own floor at",
+    "the plane's lower edge in a visible seam.",
+    "Listed in sorted order so the frame-to-texture mapping is reproducible from the frame",
+    "seed alone."
+  ],
+  "textures": [
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_01",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_02",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_03",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_04",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_05",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_06",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_07",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_08",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_09",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_10",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_11",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_12",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_13",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_14",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_15",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_16",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_17",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_18",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_19",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_20",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_21",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_22",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_23",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_24",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_25",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_26",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_27",
+    "/Game/SyntheticWorkbench/Textures/Backdrops/backdrop_28"
+  ]
+}

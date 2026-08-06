@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "name": "ycbv_21_object_catalog_v1",
+  "purpose": "Canonical YCB-V object identifier to name mapping, plus the stable Synthetic Workbench class identifiers used from Milestone 7 onward.",
+  "class_id_policy": "Class identifiers 1-5 keep their Milestone 1-6 meaning so every frozen dataset, manifest and checkpoint stays interpretable. The sixteen additional objects take identifiers 6-21 in ascending YCB-V object order.",
+  "objects": [
+    {"class_id": 1,  "ycbv_object_id": 2,  "name": "003_cracker_box",       "registered_before_m7": true},
+    {"class_id": 2,  "ycbv_object_id": 3,  "name": "004_sugar_box",         "registered_before_m7": true},
+    {"class_id": 3,  "ycbv_object_id": 4,  "name": "005_tomato_soup_can",   "registered_before_m7": true},
+    {"class_id": 4,  "ycbv_object_id": 5,  "name": "006_mustard_bottle",    "registered_before_m7": true},
+    {"class_id": 5,  "ycbv_object_id": 15, "name": "035_power_drill",       "registered_before_m7": true},
+    {"class_id": 6,  "ycbv_object_id": 1,  "name": "002_master_chef_can",   "registered_before_m7": false},
+    {"class_id": 7,  "ycbv_object_id": 6,  "name": "007_tuna_fish_can",     "registered_before_m7": false},
+    {"class_id": 8,  "ycbv_object_id": 7,  "name": "008_pudding_box",       "registered_before_m7": false},
+    {"class_id": 9,  "ycbv_object_id": 8,  "name": "009_gelatin_box",       "registered_before_m7": false},
+    {"class_id": 10, "ycbv_object_id": 9,  "name": "010_potted_meat_can",   "registered_before_m7": false},
+    {"class_id": 11, "ycbv_object_id": 10, "name": "011_banana",            "registered_before_m7": false},
+    {"class_id": 12, "ycbv_object_id": 11, "name": "019_pitcher_base",      "registered_before_m7": false},
+    {"class_id": 13, "ycbv_object_id": 12, "name": "021_bleach_cleanser",   "registered_before_m7": false},
+    {"class_id": 14, "ycbv_object_id": 13, "name": "024_bowl",              "registered_before_m7": false},
+    {"class_id": 15, "ycbv_object_id": 14, "name": "025_mug",               "registered_before_m7": false},
+    {"class_id": 16, "ycbv_object_id": 16, "name": "036_wood_block",        "registered_before_m7": false},
+    {"class_id": 17, "ycbv_object_id": 17, "name": "037_scissors",          "registered_before_m7": false},
+    {"class_id": 18, "ycbv_object_id": 18, "name": "040_large_marker",      "registered_before_m7": false},
+    {"class_id": 19, "ycbv_object_id": 19, "name": "051_large_clamp",       "registered_before_m7": false},
+    {"class_id": 20, "ycbv_object_id": 20, "name": "052_extra_large_clamp", "registered_before_m7": false},
+    {"class_id": 21, "ycbv_object_id": 21, "name": "061_foam_brick",        "registered_before_m7": false}
+  ],
+  "verification": "The five pre-M7 assignments are cross-checked against Config/SyntheticWorkbench/real_evaluation_m6.json, which independently maps class 1-5 to YCB-V object ids 2, 3, 4, 5 and 15."
+}

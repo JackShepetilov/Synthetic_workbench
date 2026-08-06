@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "name": "real_ycbv_bop19_calibration_and_sealed_test_v1",
+  "source_manifest": "Saved/SyntheticWorkbench/M6/real_bop19/manifest.json",
+  "source_manifest_sha256": "0A7B26268A1C9A0A6F8EC2B52152D97F5A5292C4FC8ED44345DE59E61CF44CDB",
+  "rationale": "The 900-image frozen set has already informed M6 diagnosis and threshold discussion, so it can no longer be reported as an untouched test. Split it once, by scene, into a calibration population that future work may inspect and tune against, and a sealed population that must stay untouched until a final measurement.",
+  "grouping": "scene",
+  "grouping_reason": "Consecutive frames inside one BOP scene are near-duplicates. Assigning whole scenes prevents a calibration frame and a sealed frame from showing the same table from almost the same viewpoint.",
+  "populations": {
+    "calibration": {
+      "purpose": "diagnosis, score/NMS threshold selection, slice development, overlay review",
+      "scenes": [50, 51, 54, 56, 57],
+      "expected_images": 413,
+      "expected_annotations": 823
+    },
+    "sealed_test": {
+      "purpose": "final untouched real measurement; read once after every choice is frozen",
+      "scenes": [49, 52, 53, 55, 58, 59],
+      "expected_images": 487,
+      "expected_annotations": 675
+    }
+  },
+  "within_scene_exception": {
+    "scene_id": 48,
+    "rule": "contiguous_first_half_by_frame_id",
+    "calibration_count": 38,
+    "sealed_test_count": 37,
+    "reason": "Scene 48 is the only scene with no annotation of any registered class and therefore holds all 75 target-empty frames. False positives on target-empty frames are the headline M6 failure, so both populations must be able to measure it. Contiguous halves are used rather than interleaving because interleaved frames of one scene are visually near-identical. This is the single declared exception to scene-level grouping and is recorded in the emitted plan."
+  },
+  "required_properties": {
+    "disjoint_image_ids": true,
+    "both_populations_cover_class_ids": [1, 2, 3, 4, 5],
+    "both_populations_contain_target_empty_images": true,
+    "union_equals_source_manifest": true
+  },
+  "known_limitation": "Cracker box, mustard bottle and power drill each occur in only one sealed-test scene, so their sealed per-class AP rests on a single scene. Mustard bottle appears in exactly two scenes across the whole benchmark, so no scene-disjoint split can give it more. Report per-class sealed results with the contributing scene count beside them."
+}

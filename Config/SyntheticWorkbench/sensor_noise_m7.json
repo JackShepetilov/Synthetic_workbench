@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "purpose": "Measured sensor-noise gap between the real YCB-V photographs and our renders, used as a training-time augmentation.",
+  "measurement": {
+    "tool": "Tools/Python/measure_sensor_noise.py",
+    "date": "2026-08-06",
+    "real_population": "calibration only, 40 frames sampled uniformly from calibration_manifest_21class.json",
+    "rendered_population": "40 frames sampled uniformly from the v5 train split",
+    "method": [
+      "Work in YCbCr. Estimate the noise-free image with a 5x5 median and take the residual.",
+      "Judge local flatness on the *smoothed* luma, so heavy noise cannot make a region look",
+      "textured and be excluded; report the median residual standard deviation per brightness",
+      "bin per channel.",
+      "The flatness test is conservative for the real images: some genuinely flat regions are",
+      "rejected because their noise survives the median, which understates the real figure."
+    ],
+    "supersedes": [
+      "E-014 recorded that on flat tiles the real images are cleaner than ours, 0.08 grey",
+      "levels against 0.63, and withdrew sensor noise as a remedy on that basis. That figure",
+      "was one number over a brightness- and channel-dependent quantity. Measured per bin and",
+      "per channel the relation is the opposite in every bin: the real photographs carry 5 to",
+      "13 times our luma noise and 15 to 26 times our Cb noise."
+    ]
+  },
+  "brightness_bins": [
+    [0, 20],
+    [20, 40],
+    [40, 60],
+    [60, 100],
+    [100, 150],
+    [150, 210],
+    [210, 256]
+  ],
+  "bin_centres": [10, 30, 50, 80, 125, 180, 233],
+  "measured_real": {
+    "Y": [2.18, 4.56, 4.85, 6.32, 5.91, 6.3, 1.18],
+    "Cb": [3.3, 5.46, 6.36, 6.78, 6.49, 7.06, 1.18],
+    "Cr": [1.7, 2.2, 2.32, 2.39, 2.04, 2.12, 0.7]
+  },
+  "measured_rendered": {
+    "Y": [0.44, 0.52, 0.75, 0.8, 0.76, 0.49, 0.32],
+    "Cb": [0.22, 0.24, 0.25, 0.26, 0.28, 0.31, 0.22],
+    "Cr": [0.25, 0.28, 0.28, 0.27, 0.31, 0.3, 0.24]
+  },
+  "augmentation": {
+    "space": "YCbCr",
+    "distribution": "zero-mean Gaussian, independent per pixel",
+    "standard_deviation": "sqrt(max(real^2 - rendered^2, 0)), linearly interpolated over bin centres by the pixel's luma",
+    "applied_to": "training split only",
+    "known_simplification": [
+      "Real demosaiced sensor noise is spatially correlated; this adds white noise. If the",
+      "measurement that follows shows no effect, correlation is the next thing to model, not",
+      "the amplitude."
+    ]
+  }
+}

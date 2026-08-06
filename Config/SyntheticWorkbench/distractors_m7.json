@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "purpose": "Unlabelled clutter behind the objects, so the detector is shown things it must not fire on.",
+  "rationale": [
+    "Of the 914 false positives the corrected detector makes on the real calibration split,",
+    "625 - 68.4 percent - land where nothing is annotated at all. None land on an unlabelled",
+    "YCB object any more, because all twenty-one are annotated now. What is left is real",
+    "clutter: shelves of binders, cardboard boxes, chairs, monitors, keyboards, papers.",
+    "Our scenes contain none. Five to seven YCB objects sit on a table in front of a",
+    "photographic backdrop, and the detector has never seen a three-dimensional object that",
+    "is not a target.",
+    "BlenderProc4BOP fills its scenes with objects from other BOP datasets for this reason.",
+    "A controlled comparison found randomized cubes with random textures beating realistic",
+    "tools as distractors, 0.669 against 0.660, so the shape matters less than the presence."
+  ],
+  "placement": {
+    "actor_tag": "SWM7Distractor",
+    "minimum_visible": 2,
+    "maximum_visible": 6,
+    "behind_margin_cm": 25.0,
+    "lateral_spread_cm": 90.0,
+    "depth_spread_cm": 120.0,
+    "height_min_cm": 0.0,
+    "height_max_cm": 45.0,
+    "scale_min": 0.08,
+    "scale_max": 0.45,
+    "note": [
+      "Every distractor is placed further from the camera than the object cluster, by at",
+      "least behind_margin_cm. That is what keeps the annotation correct without touching the",
+      "mask pipeline: the visible-mask pass renders only registered objects, so an unregistered",
+      "actor is invisible to it, and an actor that is invisible to the mask must not be allowed",
+      "to occlude a target in the RGB frame. Behind the cluster it cannot.",
+      "The cost is that distractors never occlude a target, so they add no occlusion to the",
+      "dataset. Real clutter mostly sits behind the objects too, so this is a fair first",
+      "approximation rather than a compromise chosen for convenience.",
+      "The scale is in engine-primitive units and a BasicShapes cube is 100 cm on a side, so 0.08 to 0.45 is 8 to 45 cm - the size of the boxes, cups and monitors that clutter the real scenes. The first attempt ran 0.4 to 2.2 with a further 0.5-1.6 per axis on top, which produced objects up to three and a half metres across: at 25 to 145 cm behind the table they filled the frame with flat colour and hid the backdrop entirely, which is the opposite of adding background variety."
+    ]
+  },
+  "appearance": {
+    "master_material": "/Game/Table/Materials/M_Master",
+    "tint_min": [
+      0.05,
+      0.05,
+      0.05
+    ],
+    "tint_max": [
+      0.9,
+      0.9,
+      0.9
+    ],
+    "note": "A random tint per frame per distractor, so shape and colour both vary."
+  }
+}
