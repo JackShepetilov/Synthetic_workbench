@@ -483,3 +483,61 @@ use different axes — sugar box +X, power drill +Y, mug +Z — which is what th
 orientations in `M7RestingOrientation` get wrong. That measurement is a **check**, not the source:
 with one to three instances per class over six scenes it cannot be a distribution, and fitting the
 generator to it would be fitting to the calibration population.
+
+## State at the end of 6 August 2026 — supersedes every entry above
+
+Current detector is **`detector_v9_clutter`**. All four items of the 5–6 August queue are done.
+
+| | mAP@0.5 | precision | recall | false positives |
+|---|---|---|---|---|
+| v5, start of the day | 0.7604 | 0.7046 | 0.7687 | 701 |
+| v8, per-class resting poses | 0.7786 | 0.7617 | 0.6524 | 444 |
+| **v9, textured and tabletop clutter** | **0.7988** | **0.7791** | 0.6874 | 424 |
+
+Per class against v5: `025_mug` **0.002 → 0.676**, `052_extra_large_clamp` 0.332 → 0.517,
+`035_power_drill` 0.594 → 0.745, `061_foam_brick` 0.751 → 0.793. Against it, `051_large_clamp`
+0.938 → 0.459. **The sealed test population has still never been read.**
+
+**The measurement that should have existed from the start.** Two trainings on byte-identical data
+with the same seed differ by mAP 0.004, precision 0.011, recall 0.008, and per-class AP by a median
+of 0.009 with a p90 of 0.025 (E-020). Nothing smaller than that is a result. It cost one training
+run and no engine time, and it was not taken until the fifth detector of this milestone.
+
+**Three declared experiments, and what each actually taught.**
+
+- *Sensor noise* (E-021, not adopted). The real photographs carry 5–13× our luma noise and 15–26×
+  our Cb noise; E-014's contrary finding was one number over a quantity that varies with brightness
+  and channel. Adding it as white noise costs mAP 0.012 but gains the power drill 0.168, the
+  largest single-class move of the milestone. The likely reason for the losses is that real
+  demosaiced noise is spatially correlated: at equal per-pixel variance, white noise destroys far
+  more fine texture, and the classes that lost are those told apart by fine texture. **The next
+  form of that question is correlation, not amplitude**, and the code is already behind
+  `--sensor-noise`, so it costs one training run.
+- *Resting poses* (E-022, E-023, adopted). Weighting by toppling energy alone treats upside-down as
+  as likely as right-way-up; reserving half of appearances for the orientation the mesh is stored
+  in fixed it. The mug's recovery from 0.002 says its failure was never about size or darkness.
+- *Clutter* (E-024, adopted, rationale falsified). Background false positives went 211 to 207 —
+  flat, against a declared 15% fall. What improved was detection, not background rejection, and
+  **why is not established**.
+
+**Where the remaining error is now.** Of 435 false positives, 213 sit on an annotated object under
+the wrong label and 207 on background. The larger half is a labelling problem. Background stopped
+being the dominant failure two runs ago, and the pose change — not the clutter change — is what cut
+it, from 510 at v5 to 211.
+
+**What to do next, in the order the measurements support.**
+
+1. **The large clamp**, 0.938 → 0.459 and falling across both pose runs. It is *not* confused with
+   its partner: not one of its 150 instances is called an extra-large clamp, and 84 of them get no
+   confident detection against 5 at v5. The measurable cause is size — our large clamp renders at
+   0.80 of the real median area and our extra-large at 1.25, so real instances of both fall in the
+   gap between what the model was taught. This is a pose-weighting change for two classes and one
+   run. **Merging the pair was measured and rejected**: it buys 0.033 of mAP while the merged class
+   still scores AP 0.670 at recall 0.433 (E-023 correction, D-071's reasoning).
+2. **Correlated sensor noise**, as above. One training run, no engine.
+3. **Recall is 0.081 below v5** while precision is 0.075 above it. If the demonstrator wants both,
+   the score threshold is the untouched lever — and it must be swept on the calibration population
+   only, never on the sealed one.
+4. `037_scissors` at 0.040 and `025_mug` at 0.676 are the two classes still far from the rest.
+   Scissors are localised in 26 of 75 frames; that is a detection problem no appearance change has
+   touched.
