@@ -651,3 +651,56 @@ the scenes contain no solid object that is not a target — only engine primitiv
 The right form is to keep all twenty-one classes labelled and scored and add *further* meshes
 as distractors, as BlenderProc4BOP does with objects from other BOP datasets, rather than
 demoting our own targets into clutter.
+
+
+## D-072 — Resting poses come from geometry, weighted by stability, not from the real scenes
+
+**Status:** Accepted — 2026-08-06
+
+The sampler applied three orientations to all twenty-one classes alike: identity, pitch ninety,
+roll ninety, uniformly. That was already an improvement on M6, which froze pitch and roll and cost
+the power drill its accuracy. It is still wrong, and measurably: our scissors span a factor of 14.8
+in bounding-box aspect ratio between their tenth and ninetieth percentiles where the real ones span
+1.4, and our median scissors, at 1.07, look nothing like a real one at 2.12.
+
+**The source is the mesh, and the real data is only the check.** BOP ships full 6-DoF ground truth,
+so the real resting orientations can be measured — `R_m2w = R_w2c^T · R_m2c`, calibration scenes
+only, frames agreeing to within 0.89 degrees. They say the sugar box rests on ±X, the can and the
+scissors on ±Z, the drill on +Y and −Z. **Copying those into the generator was rejected**: six
+scenes give one to three instances per class, which is not a distribution, and it would fit the
+generator to the population the detector is scored on. Stability is computed from each mesh
+instead, and the real measurement is used to confirm that what the real scenes show is in the
+computed set. It is, for every class checked.
+
+**Poses are weighted, not drawn uniformly.** The weight is the height the centre of mass must rise
+to tip over the nearest edge of the contact patch. This matters more than it looks: the mug has
+four marginal side poses at 16–19 degrees against two good upright ones at 39 and 53, so a uniform
+draw would lay it on its side in two appearances of three — reproducing the exact defect being
+fixed. Weighted, it stands in 81% of them.
+
+**Two defects in the computation, each of which produced a confidently wrong answer.**
+
+*The convex hull's facets are not consistently wound.* Summing raw signed tetrahedron volumes
+cancelled most of the object away and put the master chef can's centre of mass at z = 39 on a mesh
+14 units tall. Seven classes then had no stable pose at all, including a rectangular foam brick.
+The tests did not catch it because a cube, a slab and a rod are symmetric enough that the error
+vanishes; the regression tests added are asymmetric on purpose.
+
+*A convex hull is not the object.* For a spring clamp the hull swallows the whole opening between
+the jaws, so its centroid sits in that void, and every resting pose came out unstable — the
+extra-large clamp could not be placed at all. The mesh's own signed-volume centroid is used now,
+which required dumping triangles as well as vertices.
+
+**Contact is judged by extremity, not by planarity.** A scanned flat face carries millimetres of
+noise, so its triangles disagree on both normal and offset and grouping them by plane fit shatters
+the face into slivers that support nothing. The contact set is instead every point within a
+tolerance of the furthest along the candidate direction — what actually touches the table,
+indifferent to triangulation. The direction representing a face is the area-weighted mean of its
+normals rather than its largest triangle's, which differ by enough to lose a marginal pose: the
+upright cracker box survives a 16-degree tilt and its largest base triangle points 12 degrees away.
+
+**What this does not model.** Real scenes are arranged by people, and a person stands a cereal box
+up. A stability prior prefers the flattest pose, so the cracker box now lies flatter than the real
+scenes show — real median aspect 0.66 against our 1.57. If the box-like classes lose accuracy, that
+is the reason, and the answer is a weighting that admits deliberate placement, not a different
+stability threshold.
