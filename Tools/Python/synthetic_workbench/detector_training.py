@@ -19,6 +19,7 @@ from torchvision.models.detection import (
 from torchvision.models.detection.faster_rcnn import FastRCNNPredictor
 
 from synthetic_workbench.class_ids import head_width
+from synthetic_workbench.detection_augmentation import CorrelatedSensorNoise, DetectionAugmentation
 from synthetic_workbench.sensor_noise import SensorNoise
 from synthetic_workbench.coco_detection_dataset import (
     CocoDetectionDataset,
@@ -322,6 +323,8 @@ def train_detector(
     score_threshold: float,
     sensor_noise_config: Path | None = None,
     sensor_noise_scale: float = 1.0,
+    augment: bool = False,
+    noise_correlation_radius: int = 1,
 ) -> dict:
     if epochs <= 0 or batch_size <= 0 or evaluation_batch_size <= 0:
         raise ValueError("epochs and batch sizes must be positive")
@@ -331,9 +334,25 @@ def train_detector(
     # Training only. Validation and test stay clean so checkpoint selection is measured
     # against the same images every run of this milestone was measured against.
     augmentation = None
-    if sensor_noise_config is not None:
+    sample_augmentation = None
+    if sensor_noise_config is not None and not augment:
         augmentation = SensorNoise.from_config(sensor_noise_config, scale=sensor_noise_scale)
-    train_dataset = CocoDetectionDataset(train_directory, image_augmentation=augmentation)
+    if augment:
+        noise = (
+            CorrelatedSensorNoise.from_config(
+                sensor_noise_config,
+                scale=sensor_noise_scale,
+                correlation_radius=noise_correlation_radius,
+            )
+            if sensor_noise_config is not None
+            else None
+        )
+        sample_augmentation = DetectionAugmentation(sensor_noise=noise)
+    train_dataset = CocoDetectionDataset(
+        train_directory,
+        image_augmentation=augmentation,
+        sample_augmentation=sample_augmentation,
+    )
     validation_dataset = CocoDetectionDataset(validation_directory)
     test_dataset = CocoDetectionDataset(test_directory)
     if not (
@@ -437,6 +456,18 @@ def train_detector(
     summary = {
         "model_name": MODEL_NAME,
         "pretrained_coco_weights": pretrained,
+        "detection_augmentation": (
+            None
+            if sample_augmentation is None
+            else {
+                "horizontal_flip_probability": sample_augmentation.horizontal_flip_probability,
+                "scale_range": list(sample_augmentation.scale_range),
+                "brightness": sample_augmentation.brightness,
+                "contrast": sample_augmentation.contrast,
+                "saturation": sample_augmentation.saturation,
+                "noise_correlation_radius": noise_correlation_radius,
+            }
+        ),
         "sensor_noise_augmentation": (
             None
             if augmentation is None

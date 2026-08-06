@@ -18,10 +18,15 @@ class CocoDetectionDataset(Dataset):
         split_directory: Path,
         expected_class_ids: list[int] | None = None,
         image_augmentation: Callable[[torch.Tensor], torch.Tensor] | None = None,
+        sample_augmentation: Callable[
+            [torch.Tensor, dict[str, torch.Tensor]], tuple[torch.Tensor, dict[str, torch.Tensor]]
+        ] | None = None,
     ) -> None:
-        # Photometric only, and applied after the tensor is built: it must not be able to
-        # move a box, so nothing geometric belongs here.
+        # `image_augmentation` is photometric only and cannot move a box.
+        # `sample_augmentation` sees the target too, so geometric transforms belong there
+        # and are responsible for carrying the boxes with the pixels.
         self.image_augmentation = image_augmentation
+        self.sample_augmentation = sample_augmentation
         self.split_directory = split_directory.resolve()
         annotation_path = self.split_directory / "annotations_coco.json"
         if not annotation_path.is_file():
@@ -72,6 +77,8 @@ class CocoDetectionDataset(Dataset):
             "area": torch.tensor(areas, dtype=torch.float32),
             "iscrowd": torch.tensor(crowds, dtype=torch.int64),
         }
+        if self.sample_augmentation is not None:
+            image_tensor, target = self.sample_augmentation(image_tensor, target)
         return image_tensor, target
 
 

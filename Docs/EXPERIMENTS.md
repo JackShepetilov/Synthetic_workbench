@@ -1398,3 +1398,58 @@ the remaining option — but the same run says background is no longer where the
 false positives at v9, 213 sit on an annotated object under the wrong label and 207 on background.
 **The larger half is now a labelling problem, not a background problem**, which is a different
 milestone's work.
+
+## E-025 — Everything at once, declared before the result
+
+**Date:** 2026-08-06. **This run deliberately abandons single-variable discipline**, at the user's
+instruction and with the cost stated: if it moves, we will not know which part moved it. The reason
+is not scientific, it is that each cycle costs an hour and the project is being brought to a close.
+v9 is the fallback and E-020's floor is what separates a real change from noise.
+
+**What goes in, and the measurement behind each.**
+
+1. **Nested placement.** A fourth crowding profile puts objects almost on one line of sight at
+   widely separated depths, so a small object appears in front of or on top of a large one.
+   Measured: 16.6% of real objects have their box more than half covered by another object's box
+   against **2.1%** of ours, and 81% of real scissors sit inside a sugar box's box. The detector
+   calls real scissors a sugar box 31 times in 75 — it has never been shown one object on another.
+2. **Horizontal flip.** Absent until now, as all augmentation was.
+3. **Scale jitter, 0.75 to 1.35.** This is the answer to the clamp pair, and deliberately not the
+   obvious one. The two clamps differ almost only in size; ours render at 0.80 and 1.25 of the real
+   median area, so real instances of both fall between the sizes the model was taught. **Matching
+   our sizes to the real ones would be fitting the generator to the population it is scored on.**
+   Making the model scale-robust is not.
+4. **Colour jitter**, brightness/contrast/saturation ±0.2–0.25.
+5. **Correlated sensor noise.** E-021 measured the amplitude and showed white noise costs 0.012 of
+   mAP while gaining the drill 0.168. Real demosaiced noise is correlated, so at equal per-pixel
+   variance it takes far less fine texture with it, and the classes that lost under white noise are
+   the ones told apart by fine texture. Radius 1, amplitude unchanged.
+
+**What is deliberately left out.** The training set stays at 3,000 frames. Doubling it costs 25
+minutes of generation and 40 of training against a lever nobody has measured, while the flip alone
+doubles effective variety. And **no per-class size correction for the clamps**, for the reason in 3.
+
+**Two levers measured and closed rather than pulled.** The score threshold: F1 peaks at 0.60 with
+0.7374 against 0.7303 at the current 0.50, so the operating point is already near-optimal and worth
+0.007. Model capacity: on our own held-out synthetic frames every class scores 0.96–1.00 at recall
+0.94–1.00, including scissors at 0.966 and both clamps above 0.98, so a 320-pixel MobileNetV3 is
+not what limits this. The gap is the domain, not the architecture.
+
+**Baseline.** v9: mAP@0.5 0.7988, precision 0.7791, recall 0.6874. Of 2,175 real instances, 1,464
+are correct, **508 get no proposal at all** and 203 are found under the wrong label. Deficit by
+class: scissors 29.8%, large clamp 16.8%, extra-large clamp 15.0%.
+
+**Predictions.**
+
+1. mAP@0.5 rises past 0.81 — more than the floor above v9.
+2. Recall rises more than precision. Five of the six changes add variety rather than negative
+   examples, and the dominant failure is now non-detection at 23.4% of instances.
+3. `037_scissors` stops being labelled sugar box. It is the one class whose failure has a named
+   mechanism, and nested placement is aimed at it directly.
+4. The clamp pair improves without either class being tuned, because scale jitter widens the size
+   range the model accepts rather than moving where our clamps sit inside it.
+
+**What would falsify the bundle.** mAP within noise of 0.7988. With six changes at once, that
+would mean either that they cancel or that none of them addresses what is left — and with the
+architecture and the threshold both measured and closed, the honest conclusion would be that this
+renderer has reached what it can do on this benchmark.

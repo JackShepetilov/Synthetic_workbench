@@ -1992,7 +1992,14 @@ void ASWCaptureRig::ApplyFrameSample(const FSWFrameRandomizationSample& Sample)
 		// grid steps. The bounds are conservative against the narrowest framing: at the
 		// closest camera distance and 55 degrees horizontal field of view the visible
 		// half-width is about 32 cm, so +/-16 cm of centres leaves room for object size.
-		const int32 CrowdingProfile = Sample.FrameIndex % 3;
+		// A fourth profile places objects almost on one line of sight at widely separated
+		// depths, so a small object appears in front of or on top of a large one and their
+		// boxes nest. Measured against the real calibration population, 16.6% of real
+		// objects have their box more than half covered by another object's box; ours had
+		// 2.1%, because every profile above spreads objects sideways. Eighty-one percent of
+		// real scissors sit inside a sugar box's box, and the detector calls them a sugar
+		// box 31 times in 75 - it has never been shown one object resting on another.
+		const int32 CrowdingProfile = Sample.FrameIndex % 4;
 		// The two axes pull in opposite directions on purpose. Lateral spacing is the
 		// crowding lever: side-by-side objects overlap partially, which is what fills
 		// the 10-35% and 35-70% bands. Depth spacing is the safety lever: rows far
@@ -2002,9 +2009,12 @@ void ASWCaptureRig::ApplyFrameSample(const FSWFrameRandomizationSample& Sample)
 		// object ends up buried: crowd first, then rescue whatever the crowding buried.
 		// Without that safety net the same spacing produced 15.8% of instances above the
 		// 70% occlusion ceiling.
-		const float BaseLateralSpacingCm = CrowdingProfile == 0 ? 11.0f : (CrowdingProfile == 1 ? 8.0f : 5.5f);
-		const float BaseDepthSpacingCm = CrowdingProfile == 0 ? 16.0f : (CrowdingProfile == 1 ? 13.0f : 10.0f);
-		const float LateralJitterCm = CrowdingProfile == 0 ? 1.5f : (CrowdingProfile == 1 ? 1.0f : 0.75f);
+		const float BaseLateralSpacingCm =
+			CrowdingProfile == 0 ? 11.0f : (CrowdingProfile == 1 ? 8.0f : (CrowdingProfile == 2 ? 5.5f : 2.0f));
+		const float BaseDepthSpacingCm =
+			CrowdingProfile == 0 ? 16.0f : (CrowdingProfile == 1 ? 13.0f : (CrowdingProfile == 2 ? 10.0f : 18.0f));
+		const float LateralJitterCm =
+			CrowdingProfile == 0 ? 1.5f : (CrowdingProfile == 1 ? 1.0f : (CrowdingProfile == 2 ? 0.75f : 2.5f));
 		const float MaxRowWidthCm = 32.0f;
 		// Depth carries the crowding budget rather than width: widening the row pushes
 		// the outermost object out of the narrowest framing, while separating the rows

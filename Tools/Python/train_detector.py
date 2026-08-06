@@ -30,6 +30,12 @@ def main() -> int:
         help="Measured sensor-noise profile to add to the training split as an augmentation",
     )
     parser.add_argument(
+        "--augment",
+        action="store_true",
+        help="Flip, scale jitter, colour jitter and correlated sensor noise on the train split",
+    )
+    parser.add_argument("--noise-correlation-radius", type=int, default=1)
+    parser.add_argument(
         "--sensor-noise-scale",
         type=float,
         default=1.0,
@@ -68,6 +74,8 @@ def main() -> int:
         score_threshold=args.score_threshold,
         sensor_noise_config=args.sensor_noise,
         sensor_noise_scale=args.sensor_noise_scale,
+        augment=args.augment,
+        noise_correlation_radius=args.noise_correlation_radius,
     )
     print(json.dumps(summary, indent=2))
     return 0
