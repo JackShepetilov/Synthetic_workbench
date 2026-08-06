@@ -425,12 +425,27 @@ session to continue this queue. **It must read this block first and skip anythin
 |---|---|---|---|
 | 1 | Run-to-run noise floor | **DONE** | `detector_v5_repeat`, `detector_v5_repeat_on_real_21class`, E-020 |
 | 2 | Sensor-noise augmentation | **DONE, not adopted** | `detector_v6_noise`, E-021 outcome. mAP 0.760 to 0.748 — past the floor, in the wrong direction |
-| 3 | Per-class stable resting poses | in progress | config and C++ done and installed; dataset regenerating. Done when `detector_v7_poses` is trained, evaluated and E-022 written |
-| 4 | Textured clutter on the tabletop | not started | see the specification below |
+| 3 | Per-class stable resting poses | **DONE, adopted** | `detector_v8_poses_natural`, E-022 and E-023. mAP 0.7604 to **0.7786**, past the floor |
+| 4 | Textured clutter on the tabletop | in progress | code installed, E-024 declared, dataset regenerating |
 
 **Item 1 result, needed by everything after it.** Two trainings on byte-identical data with the
 same seed differ by mAP 0.004, precision 0.011, recall 0.008; per-class AP by a median of 0.009,
 p90 0.025, maximum 0.094. Nothing below those is a result.
+
+**Item 3 result.** Per-class stable resting poses, weighted by toppling energy with half of each
+class's appearances reserved for the orientation the mesh is stored in, raise 21-class mAP@0.5 from
+0.7604 to **0.7786** and precision from 0.705 to 0.762, at 0.116 of recall. `025_mug` goes from
+**0.002 to 0.400** — it had been effectively undetectable, and the reason turned out to be that a
+third of its training appearances had it lying on its side. The foam brick, the drill and the
+extra-large clamp all gain.
+
+**The open item it leaves** is `051_large_clamp`, 0.938 down to 0.506. That is *not* confusion with
+its partner — not one of its 150 instances is called an extra-large clamp — it is non-detection: 84
+of 150 produce no confident proposal against 5 before. The measurable cause is size. Our large
+clamp now renders at 0.80 of the real median area and our extra-large one at 1.25, so for a pair
+distinguished only by size, real instances of both fall in the gap between what the model was
+taught. **Merging the two classes was measured and rejected** (D-071's reasoning; see the E-023
+correction): it buys 0.033 of mAP while the merged class still scores AP 0.670 at recall 0.433.
 
 **Item 2 result.** Adding the measured camera noise to the training split costs accuracy overall —
 mAP 0.760 to 0.748, precision 0.705 to 0.662 — but produced the largest single-class gain of the
