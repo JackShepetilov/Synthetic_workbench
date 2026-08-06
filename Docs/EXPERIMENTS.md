@@ -1296,3 +1296,48 @@ place of it. Introduced now, after a regression, on the pair that caused the reg
 pattern this project has already been burned by three times: the `representative` folder, an
 average precision quoted with a recall of zero, and the proposal to drop the five unscoreable
 classes. The number would improve because the question changed.
+
+## E-024 — Textured clutter and objects on the tabletop, declared before the result
+
+**Date:** 2026-08-06. Declared before generation finishes and before any detector is trained.
+
+**What is being tested.** Whether the background false positives fall when the distractors stop
+being flat-coloured primitives floating behind the table. Two things change together, and they are
+deliberately one change because they are one idea — make the non-target content of the frame look
+like the non-target content of a real room:
+
+1. Distractors draw one of the six surface materials the tabletop already uses, per frame, instead
+   of only a random tint. No new assets.
+2. A 40% share of them lies flat *on the tabletop*, with the vertical scale multiplied by 0.12 and
+   the tilt held under 4 degrees, so a cube becomes a slab and a cylinder a disc.
+
+**Why those two.** Cropping the confident background false positives shows what the detector fires
+on: a printed cardboard box called an extra-large clamp, a wall power outlet called a sugar box,
+and a sheet of white paper on a wooden table called a wood block, dozens of times. All box- and
+slab-shaped, so no authored mesh is needed. What separated them from our distractors was surface —
+print, edges and grain against a flat tint — and position: every distractor so far sat 25 to 145 cm
+behind the objects, in the air, and the scene had no analogue of a paper on the table at all.
+
+**D-069's correctness rule is untouched.** Tabletop distractors still sit further from the camera
+than the object cluster by the same margin, because the visible-mask pass renders only registered
+actors and an actor it cannot see must never occlude a target. Verified in the Editor after a
+probe: the tabletop ones sit at z = 0.0 with vertical scales of 0.022 to 0.032, behind the cluster.
+
+**Baseline.** v8: mAP@0.5 0.7786, precision 0.7617, recall 0.6524, 444 false positives, of which
+the background share is the quantity this change is aimed at.
+
+**Predictions**, against the E-020 floor.
+
+1. False positives landing where nothing is annotated fall by more than 15% in *count*. E-017
+   established that the share is the wrong statistic when every category shrinks together, so the
+   count is what is declared.
+2. Precision rises by more than 0.01. Recall moves within noise — nothing here changes what a
+   target looks like.
+3. Per-class AP moves within noise for every class. This change adds non-targets; if a target class
+   moves more than 0.025 the run is not the controlled comparison it claims to be.
+
+**What would falsify the direction.** Background false positives flat or up. That would mean
+neither surface variety nor tabletop position is what the detector was responding to, and the
+remaining untried option is authored props modelled on the specific real clutter — a keyboard, a
+monitor, a binder — which is a much larger piece of work and should not be started before this
+one has failed.

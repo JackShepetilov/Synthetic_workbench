@@ -1123,20 +1123,26 @@ namespace
 			}
 			// A textured surface drawn per frame, then tinted. The tint alone left every
 			// distractor a flat colour, and print and grain are what the real clutter has.
+			UMaterialInterface* Surface = nullptr;
 			if (GSWM7Distractors.MaterialPaths.Num() > 0)
 			{
 				const int32 MaterialIndex =
 					Stream.RandRange(0, GSWM7Distractors.MaterialPaths.Num() - 1);
-				UMaterialInterface* Surface = LoadObject<UMaterialInterface>(
+				Surface = LoadObject<UMaterialInterface>(
 					nullptr, *GSWM7Distractors.MaterialPaths[MaterialIndex]);
-				if (Surface != nullptr)
-				{
-					Component->SetMaterial(0, Surface);
-				}
 			}
 			UMaterialInstanceDynamic* Dynamic =
 				Cast<UMaterialInstanceDynamic>(Component->GetMaterial(0));
-			if (Dynamic == nullptr)
+			// Only build a new dynamic instance when the drawn surface is not the one
+			// already on the component. Replacing it every frame would allocate one per
+			// distractor per frame, and this project already has a run that dies on a
+			// single large allocation after a few hundred frames.
+			if (Surface != nullptr && (Dynamic == nullptr || Dynamic->Parent != Surface))
+			{
+				Dynamic = UMaterialInstanceDynamic::Create(Surface, Component);
+				Component->SetMaterial(0, Dynamic);
+			}
+			else if (Dynamic == nullptr)
 			{
 				Dynamic = Component->CreateAndSetMaterialInstanceDynamic(0);
 			}
