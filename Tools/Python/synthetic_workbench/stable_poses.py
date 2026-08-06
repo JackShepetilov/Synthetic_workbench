@@ -28,6 +28,15 @@ CONTACT_TOLERANCE_FRACTION = 0.02
 # of the object's size rejects a pencil lying on its side, which is perfectly stable, while
 # accepting a tall box standing on end, which is not.
 DEFAULT_MINIMUM_TILT_DEGREES = 15.0
+# Share of appearances reserved for the pose the object was normalized in. Every mesh in
+# this project is stored resting on z = 0 in the orientation it is designed to sit in, so
+# its +Z is the natural "up" — an internal fact about the asset, not a measurement of the
+# evaluation population. Weighting by toppling energy alone has no way to know it, and
+# treats a tuna can standing on its blank underside as exactly as likely as one showing its
+# printed lid, which cost that class 0.387 of average precision in E-022.
+DEFAULT_NATURAL_POSE_SHARE = 0.5
+# How far a computed pose may sit from +Z and still count as the natural one.
+NATURAL_POSE_TOLERANCE_DEGREES = 20.0
 
 
 def mesh_volume_centroid(points: np.ndarray, triangles: np.ndarray) -> np.ndarray:
@@ -148,6 +157,8 @@ def stable_poses(
     minimum_tilt_degrees: float = DEFAULT_MINIMUM_TILT_DEGREES,
     max_poses: int | None = None,
     triangles: np.ndarray | None = None,
+    natural_pose_share: float = DEFAULT_NATURAL_POSE_SHARE,
+    recover_natural_pose: bool = False,
 ) -> list[dict]:
     """Resting poses, most stable first, each naming the mesh axis that ends up pointing up."""
     points = np.asarray(vertices, dtype=np.float64)
@@ -194,5 +205,51 @@ def stable_poses(
         poses = poses[:max_poses]
     total = sum(pose["toppling_energy"] for pose in poses)
     for pose in poses:
-        pose["weight"] = round(pose["toppling_energy"] / total, 6) if total > 0 else 0.0
+        pose["weight"] = pose["toppling_energy"] / total if total > 0 else 0.0
+
+    # Reserve a share for the orientation the mesh is stored in, if it survived as a stable
+    # pose, and let toppling energy divide what is left.
+    limit = np.cos(np.radians(NATURAL_POSE_TOLERANCE_DEGREES))
+    natural = None
+    for pose in poses:
+        if float(pose["up_axis_mesh"][2]) >= limit:
+            if natural is None or pose["up_axis_mesh"][2] > natural["up_axis_mesh"][2]:
+                natural = pose
+    if recover_natural_pose and natural is None and 0.0 < natural_pose_share < 1.0 and poses:
+        # The mesh was normalized resting on z = 0, so standing upright is a resting pose
+        # whatever the contact test made of its scanned base. When the two disagree the
+        # test is what is wrong: the cracker box and the sugar box both lost it to a base
+        # a few millimetres out of flat, and real cereal boxes stand up.
+        margin, span, com_height = contact_margin(points, np.array([0.0, 0.0, -1.0]), centre, extent)
+        tilt = float(np.degrees(np.arctan2(max(margin, 0.0), max(com_height, 1e-9))))
+        # Trusting the normalization is not the same as believing anything can be stood on
+        # end. Half the ordinary threshold still admits a box whose scanned base is a few
+        # millimetres out of flat and still refuses a pencil.
+        if tilt >= 0.5 * minimum_tilt_degrees:
+            natural = {
+                "up_axis_mesh": [0.0, 0.0, 1.0],
+                "toppling_tilt_degrees": round(tilt, 2),
+                "toppling_margin": round(float(max(margin, 0.0)), 6),
+                "toppling_energy": round(
+                    float(np.hypot(max(margin, 0.0), com_height) - com_height), 6
+                ),
+                "contact_span": round(float(span), 6),
+                "weight": 0.0,
+                "recovered_from_normalization": True,
+            }
+            poses.append(natural)
+
+    if natural is not None and 0.0 < natural_pose_share < 1.0 and len(poses) > 1:
+        remainder = sum(pose["weight"] for pose in poses if pose is not natural)
+        for pose in poses:
+            if pose is natural:
+                pose["weight"] = natural_pose_share
+            else:
+                pose["weight"] = (
+                    (1.0 - natural_pose_share) * pose["weight"] / remainder if remainder > 0 else 0.0
+                )
+        natural["natural_orientation"] = True
+
+    for pose in poses:
+        pose["weight"] = round(pose["weight"], 6)
     return poses

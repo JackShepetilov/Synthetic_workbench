@@ -72,13 +72,45 @@ class StablePoseTest(unittest.TestCase):
         full = stable_poses(box(1.0, 1.0, 1.0))
         limited = stable_poses(box(1.0, 1.0, 1.0), max_poses=2)
         self.assertEqual(len(limited), 2)
-        self.assertEqual(limited, full[:2])
+        # Weights renormalize over whatever survives, so compare the poses themselves.
+        self.assertEqual(
+            [(p["up_axis_mesh"], p["toppling_tilt_degrees"]) for p in limited],
+            [(p["up_axis_mesh"], p["toppling_tilt_degrees"]) for p in full[:2]],
+        )
 
     def test_rejects_malformed_input(self):
         with self.assertRaises(ValueError):
             stable_poses(np.zeros((3, 3)))
         with self.assertRaises(ValueError):
             stable_poses(np.zeros((10, 2)))
+
+
+class NaturalPoseTest(unittest.TestCase):
+    def test_recovery_is_off_by_default_and_will_not_stand_a_rod_on_end(self):
+        rod = box(0.05, 0.05, 1.0)
+        self.assertNotIn((0, 0, 1), axes_of(stable_poses(rod)))
+        # Even asked for, it refuses: trusting the normalization is not believing that
+        # anything can balance. The rod survives a tilt of about three degrees.
+        self.assertNotIn((0, 0, 1), axes_of(stable_poses(rod, recover_natural_pose=True)))
+
+    def test_recovery_restores_a_box_whose_base_is_marginal(self):
+        # A box tall enough that its upright pose sits just under the ordinary threshold.
+        tall = box(1.0, 3.0, 4.0)
+        without = stable_poses(tall)
+        with_recovery = stable_poses(tall, recover_natural_pose=True)
+        if (0, 0, 1) not in axes_of(without):
+            self.assertIn((0, 0, 1), axes_of(with_recovery))
+
+    def test_the_natural_pose_takes_the_declared_share(self):
+        poses = stable_poses(box(1.0, 1.0, 1.0), natural_pose_share=0.5)
+        natural = [p for p in poses if p.get("natural_orientation")]
+        self.assertEqual(len(natural), 1)
+        self.assertAlmostEqual(natural[0]["weight"], 0.5, places=6)
+        self.assertAlmostEqual(sum(p["weight"] for p in poses), 1.0, places=5)
+
+    def test_share_of_zero_leaves_the_energy_weighting_alone(self):
+        poses = stable_poses(box(1.0, 0.6, 0.3), natural_pose_share=0.0)
+        self.assertFalse(any(p.get("natural_orientation") for p in poses))
 
 
 if __name__ == "__main__":

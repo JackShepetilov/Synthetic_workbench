@@ -60,6 +60,11 @@ def main() -> int:
             "tool": "Tools/Python/compute_stable_poses.py",
             "vertex_source": "Tools/Unreal/Python/dump_ycb_vertices.py, imported static meshes, LOD 0",
             "centre_of_mass": "the mesh's own signed-volume centroid, not the convex hull's",
+            "natural_pose_share": "half of appearances are reserved for the orientation the mesh "
+                                  "is stored in, which is the one it is designed to sit in. "
+                                  "Toppling energy alone treats a tuna can standing on its blank "
+                                  "underside as exactly as likely as one showing its printed lid, "
+                                  "and that cost the class 0.387 of AP in E-022.",
             "criterion": "the tilt the object survives before toppling, "
                          f"at least {args.minimum_tilt_degrees} degrees",
             "direction_merge_degrees": DIRECTION_MERGE_DEGREES,
@@ -82,6 +87,11 @@ def main() -> int:
             minimum_tilt_degrees=args.minimum_tilt_degrees,
             max_poses=args.max_poses,
             triangles=np.asarray(triangles, dtype=np.int64) if triangles else None,
+            # Every mesh here was normalized resting on z = 0 in the orientation it is
+            # designed to sit in, so standing upright is known to be a resting pose even
+            # where a scanned base is too far out of flat for the contact test to say so.
+            # That is a fact about these assets, which is why the library does not assume it.
+            recover_natural_pose=True,
         )
         if not poses:
             problems.append(name)

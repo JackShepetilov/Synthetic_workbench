@@ -5,6 +5,7 @@
     "tool": "Tools/Python/compute_stable_poses.py",
     "vertex_source": "Tools/Unreal/Python/dump_ycb_vertices.py, imported static meshes, LOD 0",
     "centre_of_mass": "the mesh's own signed-volume centroid, not the convex hull's",
+    "natural_pose_share": "half of appearances are reserved for the orientation the mesh is stored in, which is the one it is designed to sit in. Toppling energy alone treats a tuna can standing on its blank underside as exactly as likely as one showing its printed lid, and that cost the class 0.387 of AP in E-022.",
     "criterion": "the tilt the object survives before toppling, at least 15.0 degrees",
     "direction_merge_degrees": 12.0,
     "contact_tolerance_fraction": 0.02,
@@ -25,7 +26,7 @@
           "toppling_margin": 5.08805,
           "toppling_energy": 1.666342,
           "contact_span": 14.487746,
-          "weight": 0.394688
+          "weight": 0.319901
         },
         {
           "up_axis_mesh": [
@@ -37,7 +38,8 @@
           "toppling_margin": 5.052353,
           "toppling_energy": 1.617458,
           "contact_span": 14.370037,
-          "weight": 0.383109
+          "weight": 0.5,
+          "natural_orientation": true
         },
         {
           "up_axis_mesh": [
@@ -49,7 +51,7 @@
           "toppling_margin": 1.611596,
           "toppling_energy": 0.248692,
           "contact_span": 14.403448,
-          "weight": 0.058905
+          "weight": 0.047743
         },
         {
           "up_axis_mesh": [
@@ -61,7 +63,7 @@
           "toppling_margin": 1.566366,
           "toppling_energy": 0.235166,
           "contact_span": 14.341531,
-          "weight": 0.055701
+          "weight": 0.045147
         },
         {
           "up_axis_mesh": [
@@ -73,7 +75,7 @@
           "toppling_margin": 1.545659,
           "toppling_energy": 0.22926,
           "contact_span": 14.357393,
-          "weight": 0.054302
+          "weight": 0.044013
         },
         {
           "up_axis_mesh": [
@@ -85,7 +87,7 @@
           "toppling_margin": 1.530578,
           "toppling_energy": 0.225009,
           "contact_span": 14.326928,
-          "weight": 0.053295
+          "weight": 0.043197
         }
       ]
     },
@@ -103,7 +105,7 @@
           "toppling_margin": 7.897675,
           "toppling_energy": 5.209942,
           "contact_span": 26.433324,
-          "weight": 0.47678
+          "weight": 0.23839
         },
         {
           "up_axis_mesh": [
@@ -115,7 +117,7 @@
           "toppling_margin": 7.071256,
           "toppling_energy": 4.290936,
           "contact_span": 25.073626,
-          "weight": 0.392679
+          "weight": 0.196339
         },
         {
           "up_axis_mesh": [
@@ -127,7 +129,7 @@
           "toppling_margin": 2.989081,
           "toppling_energy": 0.530527,
           "contact_span": 22.112008,
-          "weight": 0.04855
+          "weight": 0.024275
         },
         {
           "up_axis_mesh": [
@@ -139,7 +141,7 @@
           "toppling_margin": 2.900731,
           "toppling_energy": 0.500063,
           "contact_span": 22.024749,
-          "weight": 0.045763
+          "weight": 0.022881
         },
         {
           "up_axis_mesh": [
@@ -151,7 +153,21 @@
           "toppling_margin": 2.946956,
           "toppling_energy": 0.395874,
           "contact_span": 19.831856,
-          "weight": 0.036228
+          "weight": 0.018114
+        },
+        {
+          "up_axis_mesh": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "toppling_tilt_degrees": 15.69,
+          "toppling_margin": 2.96258,
+          "toppling_energy": 0.408268,
+          "contact_span": 17.323477,
+          "weight": 0.5,
+          "recovered_from_normalization": true,
+          "natural_orientation": true
         }
       ]
     },
@@ -169,7 +185,7 @@
           "toppling_margin": 4.277311,
           "toppling_energy": 2.596919,
           "contact_span": 19.618089,
-          "weight": 0.447953
+          "weight": 0.223977
         },
         {
           "up_axis_mesh": [
@@ -181,7 +197,7 @@
           "toppling_margin": 4.183011,
           "toppling_energy": 2.499204,
           "contact_span": 19.499109,
-          "weight": 0.431098
+          "weight": 0.215549
         },
         {
           "up_axis_mesh": [
@@ -193,7 +209,7 @@
           "toppling_margin": 1.879522,
           "toppling_energy": 0.373054,
           "contact_span": 18.080687,
-          "weight": 0.06435
+          "weight": 0.032175
         },
         {
           "up_axis_mesh": [
@@ -205,7 +221,21 @@
           "toppling_margin": 1.777124,
           "toppling_energy": 0.328124,
           "contact_span": 18.029643,
-          "weight": 0.056599
+          "weight": 0.0283
+        },
+        {
+          "up_axis_mesh": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "toppling_tilt_degrees": 11.72,
+          "toppling_margin": 1.784632,
+          "toppling_energy": 0.183233,
+          "contact_span": 10.250647,
+          "weight": 0.5,
+          "recovered_from_normalization": true,
+          "natural_orientation": true
         }
       ]
     },
@@ -223,7 +253,7 @@
           "toppling_margin": 3.342335,
           "toppling_energy": 0.984742,
           "contact_span": 9.585629,
-          "weight": 0.384531
+          "weight": 0.301353
         },
         {
           "up_axis_mesh": [
@@ -235,7 +265,8 @@
           "toppling_margin": 3.181659,
           "toppling_energy": 0.927021,
           "contact_span": 9.13958,
-          "weight": 0.361992
+          "weight": 0.5,
+          "natural_orientation": true
         },
         {
           "up_axis_mesh": [
@@ -247,7 +278,7 @@
           "toppling_margin": 1.070435,
           "toppling_energy": 0.166978,
           "contact_span": 10.404498,
-          "weight": 0.065203
+          "weight": 0.051099
         },
         {
           "up_axis_mesh": [
@@ -259,7 +290,7 @@
           "toppling_margin": 1.052866,
           "toppling_energy": 0.161695,
           "contact_span": 10.397554,
-          "weight": 0.06314
+          "weight": 0.049482
         },
         {
           "up_axis_mesh": [
@@ -271,7 +302,7 @@
           "toppling_margin": 1.049521,
           "toppling_energy": 0.160842,
           "contact_span": 10.386424,
-          "weight": 0.062807
+          "weight": 0.049221
         },
         {
           "up_axis_mesh": [
@@ -283,7 +314,7 @@
           "toppling_margin": 1.044915,
           "toppling_energy": 0.159611,
           "contact_span": 10.385135,
-          "weight": 0.062326
+          "weight": 0.048845
         }
       ]
     },
@@ -301,7 +332,7 @@
           "toppling_margin": 1.990564,
           "toppling_energy": 0.619707,
           "contact_span": 15.708828,
-          "weight": 0.311732
+          "weight": 0.204185
         },
         {
           "up_axis_mesh": [
@@ -313,7 +344,7 @@
           "toppling_margin": 1.188387,
           "toppling_energy": 0.228595,
           "contact_span": 15.791072,
-          "weight": 0.11499
+          "weight": 0.075319
         },
         {
           "up_axis_mesh": [
@@ -325,7 +356,7 @@
           "toppling_margin": 1.178248,
           "toppling_energy": 0.223297,
           "contact_span": 15.812763,
-          "weight": 0.112325
+          "weight": 0.073573
         },
         {
           "up_axis_mesh": [
@@ -337,7 +368,8 @@
           "toppling_margin": 2.753537,
           "toppling_energy": 0.47044,
           "contact_span": 10.539597,
-          "weight": 0.236646
+          "weight": 0.5,
+          "natural_orientation": true
         },
         {
           "up_axis_mesh": [
@@ -349,7 +381,7 @@
           "toppling_margin": 1.493275,
           "toppling_energy": 0.227542,
           "contact_span": 12.869397,
-          "weight": 0.114461
+          "weight": 0.074972
         },
         {
           "up_axis_mesh": [
@@ -361,7 +393,7 @@
           "toppling_margin": 1.462701,
           "toppling_energy": 0.218369,
           "contact_span": 12.889748,
-          "weight": 0.109846
+          "weight": 0.07195
         }
       ]
     },
@@ -379,7 +411,8 @@
           "toppling_margin": 4.056272,
           "toppling_energy": 2.748994,
           "contact_span": 11.611909,
-          "weight": 0.477301
+          "weight": 0.5,
+          "natural_orientation": true
         },
         {
           "up_axis_mesh": [
@@ -391,7 +424,7 @@
           "toppling_margin": 4.246402,
           "toppling_energy": 2.854091,
           "contact_span": 12.096055,
-          "weight": 0.495549
+          "weight": 0.474029
         },
         {
           "up_axis_mesh": [
@@ -403,7 +436,7 @@
           "toppling_margin": 1.161383,
           "toppling_energy": 0.15637,
           "contact_span": 4.047508,
-          "weight": 0.02715
+          "weight": 0.025971
         }
       ]
     },
@@ -421,7 +454,7 @@
           "toppling_margin": 4.427117,
           "toppling_energy": 2.944348,
           "contact_span": 18.788203,
-          "weight": 0.475589
+          "weight": 0.421502
         },
         {
           "up_axis_mesh": [
@@ -433,7 +466,8 @@
           "toppling_margin": 4.209645,
           "toppling_energy": 2.698274,
           "contact_span": 16.354596,
-          "weight": 0.435841
+          "weight": 0.5,
+          "natural_orientation": true
         },
         {
           "up_axis_mesh": [
@@ -445,7 +479,7 @@
           "toppling_margin": 1.587446,
           "toppling_energy": 0.276837,
           "contact_span": 11.751234,
-          "weight": 0.044716
+          "weight": 0.039631
         },
         {
           "up_axis_mesh": [
@@ -457,7 +491,7 @@
           "toppling_margin": 1.589254,
           "toppling_energy": 0.271497,
           "contact_span": 11.710291,
-          "weight": 0.043854
+          "weight": 0.038867
         }
       ]
     },
@@ -475,7 +509,8 @@
           "toppling_margin": 3.581468,
           "toppling_energy": 2.426121,
           "contact_span": 15.472994,
-          "weight": 0.451097
+          "weight": 0.5,
+          "natural_orientation": true
         },
         {
           "up_axis_mesh": [
@@ -487,7 +522,7 @@
           "toppling_margin": 3.498646,
           "toppling_energy": 2.298306,
           "contact_span": 12.796125,
-          "weight": 0.427332
+          "weight": 0.38926
         },
         {
           "up_axis_mesh": [
@@ -499,7 +534,7 @@
           "toppling_margin": 1.382021,
           "toppling_energy": 0.253345,
           "contact_span": 9.256712,
-          "weight": 0.047105
+          "weight": 0.042909
         },
         {
           "up_axis_mesh": [
@@ -511,7 +546,7 @@
           "toppling_margin": 1.315026,
           "toppling_energy": 0.230442,
           "contact_span": 9.223657,
-          "weight": 0.042847
+          "weight": 0.03903
         },
         {
           "up_axis_mesh": [
@@ -523,7 +558,7 @@
           "toppling_margin": 1.236337,
           "toppling_energy": 0.170051,
           "contact_span": 7.672934,
-          "weight": 0.031618
+          "weight": 0.028801
         }
       ]
     },
@@ -541,7 +576,7 @@
           "toppling_margin": 3.751159,
           "toppling_energy": 1.908662,
           "contact_span": 11.385279,
-          "weight": 0.32525
+          "weight": 0.185604
         },
         {
           "up_axis_mesh": [
@@ -553,7 +588,7 @@
           "toppling_margin": 3.720337,
           "toppling_energy": 1.882058,
           "contact_span": 11.388601,
-          "weight": 0.320716
+          "weight": 0.183017
         },
         {
           "up_axis_mesh": [
@@ -565,7 +600,7 @@
           "toppling_margin": 2.853986,
           "toppling_energy": 0.871264,
           "contact_span": 13.515882,
-          "weight": 0.14847
+          "weight": 0.084724
         },
         {
           "up_axis_mesh": [
@@ -577,7 +612,8 @@
           "toppling_margin": 2.547236,
           "toppling_energy": 0.726537,
           "contact_span": 12.190825,
-          "weight": 0.123807
+          "weight": 0.5,
+          "natural_orientation": true
         },
         {
           "up_axis_mesh": [
@@ -589,7 +625,7 @@
           "toppling_margin": 1.578097,
           "toppling_energy": 0.246337,
           "contact_span": 8.995445,
-          "weight": 0.041978
+          "weight": 0.023955
         },
         {
           "up_axis_mesh": [
@@ -601,7 +637,7 @@
           "toppling_margin": 1.536876,
           "toppling_energy": 0.233437,
           "contact_span": 8.985759,
-          "weight": 0.039779
+          "weight": 0.0227
         }
       ]
     },
@@ -619,7 +655,8 @@
           "toppling_margin": 1.8553,
           "toppling_energy": 0.795624,
           "contact_span": 19.852101,
-          "weight": 0.437552
+          "weight": 0.5,
+          "natural_orientation": true
         },
         {
           "up_axis_mesh": [
@@ -631,7 +668,7 @@
           "toppling_margin": 1.246042,
           "toppling_energy": 0.377149,
           "contact_span": 13.871631,
-          "weight": 0.207412
+          "weight": 0.184383
         },
         {
           "up_axis_mesh": [
@@ -643,7 +680,7 @@
           "toppling_margin": 1.022454,
           "toppling_energy": 0.256758,
           "contact_span": 19.835641,
-          "weight": 0.141203
+          "weight": 0.125526
         },
         {
           "up_axis_mesh": [
@@ -655,7 +692,7 @@
           "toppling_margin": 0.656785,
           "toppling_energy": 0.105549,
           "contact_span": 11.680374,
-          "weight": 0.058046
+          "weight": 0.051602
         },
         {
           "up_axis_mesh": [
@@ -667,7 +704,7 @@
           "toppling_margin": 0.899367,
           "toppling_energy": 0.143271,
           "contact_span": 7.146261,
-          "weight": 0.078792
+          "weight": 0.070043
         },
         {
           "up_axis_mesh": [
@@ -679,7 +716,7 @@
           "toppling_margin": 0.881937,
           "toppling_energy": 0.140004,
           "contact_span": 7.106355,
-          "weight": 0.076995
+          "weight": 0.068446
         }
       ]
     },
@@ -697,7 +734,7 @@
           "toppling_margin": 2.39393,
           "toppling_energy": 0.460973,
           "contact_span": 25.743682,
-          "weight": 0.154151
+          "weight": 0.110482
         },
         {
           "up_axis_mesh": [
@@ -709,7 +746,8 @@
           "toppling_margin": 4.847754,
           "toppling_energy": 0.904208,
           "contact_span": 14.237669,
-          "weight": 0.302371
+          "weight": 0.5,
+          "natural_orientation": true
         },
         {
           "up_axis_mesh": [
@@ -721,7 +759,7 @@
           "toppling_margin": 2.295917,
           "toppling_energy": 0.424814,
           "contact_span": 25.716177,
-          "weight": 0.14206
+          "weight": 0.101816
         },
         {
           "up_axis_mesh": [
@@ -733,7 +771,7 @@
           "toppling_margin": 2.267514,
           "toppling_energy": 0.413018,
           "contact_span": 23.75964,
-          "weight": 0.138115
+          "weight": 0.098989
         },
         {
           "up_axis_mesh": [
@@ -745,7 +783,7 @@
           "toppling_margin": 2.224874,
           "toppling_energy": 0.398169,
           "contact_span": 23.700929,
-          "weight": 0.13315
+          "weight": 0.09543
         },
         {
           "up_axis_mesh": [
@@ -757,7 +795,7 @@
           "toppling_margin": 2.20251,
           "toppling_energy": 0.389208,
           "contact_span": 23.709701,
-          "weight": 0.130153
+          "weight": 0.093282
         }
       ]
     },
@@ -775,7 +813,7 @@
           "toppling_margin": 3.132764,
           "toppling_energy": 1.317863,
           "contact_span": 23.581804,
-          "weight": 0.339366
+          "weight": 0.196007
         },
         {
           "up_axis_mesh": [
@@ -787,7 +825,7 @@
           "toppling_margin": 2.833252,
           "toppling_energy": 1.103404,
           "contact_span": 23.458873,
-          "weight": 0.28414
+          "weight": 0.16411
         },
         {
           "up_axis_mesh": [
@@ -799,7 +837,7 @@
           "toppling_margin": 1.799768,
           "toppling_energy": 0.338696,
           "contact_span": 21.902528,
-          "weight": 0.087218
+          "weight": 0.050375
         },
         {
           "up_axis_mesh": [
@@ -811,7 +849,7 @@
           "toppling_margin": 1.812874,
           "toppling_energy": 0.340308,
           "contact_span": 20.012143,
-          "weight": 0.087633
+          "weight": 0.050614
         },
         {
           "up_axis_mesh": [
@@ -823,7 +861,7 @@
           "toppling_margin": 1.578282,
           "toppling_energy": 0.261507,
           "contact_span": 21.864157,
-          "weight": 0.067341
+          "weight": 0.038894
         },
         {
           "up_axis_mesh": [
@@ -835,7 +873,8 @@
           "toppling_margin": 3.273693,
           "toppling_energy": 0.521535,
           "contact_span": 12.061877,
-          "weight": 0.134302
+          "weight": 0.5,
+          "natural_orientation": true
         }
       ]
     },
@@ -853,7 +892,7 @@
           "toppling_margin": 7.823171,
           "toppling_energy": 5.566192,
           "contact_span": 22.820993,
-          "weight": 0.695333
+          "weight": 0.5
         },
         {
           "up_axis_mesh": [
@@ -865,7 +904,8 @@
           "toppling_margin": 4.388127,
           "toppling_energy": 2.438884,
           "contact_span": 13.381741,
-          "weight": 0.304667
+          "weight": 0.5,
+          "natural_orientation": true
         }
       ]
     },
@@ -883,7 +923,8 @@
           "toppling_margin": 3.605678,
           "toppling_energy": 1.790251,
           "contact_span": 10.859959,
-          "weight": 0.42902
+          "weight": 0.5,
+          "natural_orientation": true
         },
         {
           "up_axis_mesh": [
@@ -895,7 +936,7 @@
           "toppling_margin": 4.419088,
           "toppling_energy": 1.5803,
           "contact_span": 13.098493,
-          "weight": 0.378707
+          "weight": 0.331629
         },
         {
           "up_axis_mesh": [
@@ -907,7 +948,7 @@
           "toppling_margin": 1.446153,
           "toppling_energy": 0.244471,
           "contact_span": 10.520246,
-          "weight": 0.058586
+          "weight": 0.051303
         },
         {
           "up_axis_mesh": [
@@ -919,7 +960,7 @@
           "toppling_margin": 1.319893,
           "toppling_energy": 0.210302,
           "contact_span": 10.579473,
-          "weight": 0.050397
+          "weight": 0.044132
         },
         {
           "up_axis_mesh": [
@@ -931,7 +972,7 @@
           "toppling_margin": 1.278429,
           "toppling_energy": 0.182172,
           "contact_span": 8.451344,
-          "weight": 0.043656
+          "weight": 0.038229
         },
         {
           "up_axis_mesh": [
@@ -943,7 +984,7 @@
           "toppling_margin": 1.211556,
           "toppling_energy": 0.165388,
           "contact_span": 8.399485,
-          "weight": 0.039634
+          "weight": 0.034707
         }
       ]
     },
@@ -961,7 +1002,7 @@
           "toppling_margin": 3.848985,
           "toppling_energy": 1.968104,
           "contact_span": 23.835806,
-          "weight": 0.514954
+          "weight": 0.444464
         },
         {
           "up_axis_mesh": [
@@ -973,7 +1014,8 @@
           "toppling_margin": 3.388535,
           "toppling_energy": 1.60788,
           "contact_span": 20.372625,
-          "weight": 0.420702
+          "weight": 0.5,
+          "natural_orientation": true
         },
         {
           "up_axis_mesh": [
@@ -985,7 +1027,7 @@
           "toppling_margin": 1.853776,
           "toppling_energy": 0.245916,
           "contact_span": 17.071126,
-          "weight": 0.064344
+          "weight": 0.055536
         }
       ]
     },
@@ -1003,7 +1045,7 @@
           "toppling_margin": 4.393448,
           "toppling_energy": 1.821759,
           "contact_span": 22.404695,
-          "weight": 0.205763
+          "weight": 0.114158
         },
         {
           "up_axis_mesh": [
@@ -1015,7 +1057,7 @@
           "toppling_margin": 4.336068,
           "toppling_energy": 1.766586,
           "contact_span": 22.354418,
-          "weight": 0.199531
+          "weight": 0.110701
         },
         {
           "up_axis_mesh": [
@@ -1027,7 +1069,7 @@
           "toppling_margin": 4.357972,
           "toppling_energy": 1.771372,
           "contact_span": 22.316203,
-          "weight": 0.200072
+          "weight": 0.111001
         },
         {
           "up_axis_mesh": [
@@ -1039,7 +1081,7 @@
           "toppling_margin": 4.317637,
           "toppling_energy": 1.735955,
           "contact_span": 22.354008,
-          "weight": 0.196072
+          "weight": 0.108782
         },
         {
           "up_axis_mesh": [
@@ -1051,7 +1093,7 @@
           "toppling_margin": 4.352431,
           "toppling_energy": 0.883419,
           "contact_span": 14.4677,
-          "weight": 0.09978
+          "weight": 0.055358
         },
         {
           "up_axis_mesh": [
@@ -1063,7 +1105,8 @@
           "toppling_margin": 4.328945,
           "toppling_energy": 0.874579,
           "contact_span": 13.436432,
-          "weight": 0.098782
+          "weight": 0.5,
+          "natural_orientation": true
         }
       ]
     },
@@ -1081,7 +1124,8 @@
           "toppling_margin": 3.493644,
           "toppling_energy": 2.72955,
           "contact_span": 22.542332,
-          "weight": 0.562358
+          "weight": 0.5,
+          "natural_orientation": true
         },
         {
           "up_axis_mesh": [
@@ -1093,7 +1137,7 @@
           "toppling_margin": 2.814179,
           "toppling_energy": 2.124207,
           "contact_span": 14.074037,
-          "weight": 0.437642
+          "weight": 0.5
         }
       ]
     },
@@ -1111,7 +1155,7 @@
           "toppling_margin": 0.629794,
           "toppling_energy": 0.193031,
           "contact_span": 11.623836,
-          "weight": 0.174789
+          "weight": 0.105204
         },
         {
           "up_axis_mesh": [
@@ -1123,7 +1167,7 @@
           "toppling_margin": 0.620759,
           "toppling_energy": 0.188197,
           "contact_span": 11.585425,
-          "weight": 0.170412
+          "weight": 0.102569
         },
         {
           "up_axis_mesh": [
@@ -1135,7 +1179,8 @@
           "toppling_margin": 0.617945,
           "toppling_energy": 0.186947,
           "contact_span": 11.629724,
-          "weight": 0.16928
+          "weight": 0.5,
+          "natural_orientation": true
         },
         {
           "up_axis_mesh": [
@@ -1147,7 +1192,7 @@
           "toppling_margin": 0.611514,
           "toppling_energy": 0.181749,
           "contact_span": 11.602357,
-          "weight": 0.164574
+          "weight": 0.099055
         },
         {
           "up_axis_mesh": [
@@ -1159,7 +1204,7 @@
           "toppling_margin": 0.604,
           "toppling_energy": 0.177555,
           "contact_span": 11.615394,
-          "weight": 0.160776
+          "weight": 0.096769
         },
         {
           "up_axis_mesh": [
@@ -1171,7 +1216,7 @@
           "toppling_margin": 0.603571,
           "toppling_energy": 0.176884,
           "contact_span": 11.601832,
-          "weight": 0.160168
+          "weight": 0.096403
         }
       ]
     },
@@ -1189,7 +1234,7 @@
           "toppling_margin": 0.984343,
           "toppling_energy": 0.233674,
           "contact_span": 16.989916,
-          "weight": 0.474328
+          "weight": 0.3289
         },
         {
           "up_axis_mesh": [
@@ -1201,7 +1246,8 @@
           "toppling_margin": 0.739118,
           "toppling_energy": 0.137406,
           "contact_span": 16.953819,
-          "weight": 0.278917
+          "weight": 0.5,
+          "natural_orientation": true
         },
         {
           "up_axis_mesh": [
@@ -1213,7 +1259,7 @@
           "toppling_margin": 0.700079,
           "toppling_energy": 0.121562,
           "contact_span": 17.342595,
-          "weight": 0.246755
+          "weight": 0.1711
         }
       ]
     },
@@ -1231,7 +1277,7 @@
           "toppling_margin": 1.412514,
           "toppling_energy": 0.490814,
           "contact_span": 11.678792,
-          "weight": 0.768021
+          "weight": 0.5
         },
         {
           "up_axis_mesh": [
@@ -1243,7 +1289,8 @@
           "toppling_margin": 0.758435,
           "toppling_energy": 0.148249,
           "contact_span": 4.100025,
-          "weight": 0.231979
+          "weight": 0.5,
+          "natural_orientation": true
         }
       ]
     },
@@ -1261,7 +1308,8 @@
           "toppling_margin": 2.519342,
           "toppling_energy": 1.048154,
           "contact_span": 11.513624,
-          "weight": 0.191774
+          "weight": 0.5,
+          "natural_orientation": true
         },
         {
           "up_axis_mesh": [
@@ -1273,7 +1321,7 @@
           "toppling_margin": 2.518416,
           "toppling_energy": 1.020589,
           "contact_span": 9.734377,
-          "weight": 0.18673
+          "weight": 0.115519
         },
         {
           "up_axis_mesh": [
@@ -1285,7 +1333,7 @@
           "toppling_margin": 2.459108,
           "toppling_energy": 0.986377,
           "contact_span": 9.244057,
-          "weight": 0.180471
+          "weight": 0.111646
         },
         {
           "up_axis_mesh": [
@@ -1297,7 +1345,7 @@
           "toppling_margin": 2.465362,
           "toppling_energy": 0.983004,
           "contact_span": 9.04908,
-          "weight": 0.179854
+          "weight": 0.111264
         },
         {
           "up_axis_mesh": [
@@ -1309,7 +1357,7 @@
           "toppling_margin": 2.476775,
           "toppling_energy": 0.731912,
           "contact_span": 7.252958,
-          "weight": 0.133913
+          "weight": 0.082844
         },
         {
           "up_axis_mesh": [
@@ -1321,7 +1369,7 @@
           "toppling_margin": 2.403527,
           "toppling_energy": 0.695544,
           "contact_span": 7.201479,
-          "weight": 0.127259
+          "weight": 0.078727
         }
       ]
     }
