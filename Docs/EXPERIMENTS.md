@@ -960,3 +960,49 @@ mean over eleven classes at this spread is about 0.01.
 
 **What it cost:** one training run, no engine. That it was not measured until the fifth detector
 of this milestone is the finding worth carrying forward.
+
+## E-021 — Sensor noise, declared before the result is read
+
+**Date:** 2026-08-06. Written while `detector_v6_noise` is still training and before any of its
+numbers have been looked at.
+
+**What is being tested.** The v5 dataset, unchanged and byte-identical, trained with one addition:
+zero-mean Gaussian noise in YCbCr whose amplitude is the measured gap between the real photographs
+and our renders. Same seed, same schedule, same everything else. It is the cleanest single-variable
+comparison available, because not even the images on disk differ.
+
+**The measurement it rests on.** Residual noise in locally flat regions, binned by brightness, per
+channel, over forty real and forty rendered frames:
+
+| brightness | Y real / ours | Cb real / ours | Cr real / ours |
+|---|---|---|---|
+| 0–20 | 2.18 / 0.44 | 3.30 / 0.22 | 1.70 / 0.25 |
+| 40–60 | 4.85 / 0.75 | 6.36 / 0.25 | 2.32 / 0.28 |
+| 60–100 | 6.32 / 0.80 | 6.78 / 0.26 | 2.39 / 0.27 |
+| 150–210 | 6.30 / 0.49 | 7.06 / 0.31 | 2.12 / 0.30 |
+
+Real luma noise is five to thirteen times ours and real Cb noise fifteen to twenty-six times ours.
+
+**This supersedes a recorded finding.** E-014 reported that on flat tiles the real images are
+*cleaner* than our renders, 0.08 grey levels against 0.63, and withdrew sensor noise as a remedy on
+that basis. That was one number describing a quantity that varies with both brightness and channel,
+and per bin and per channel the relation is the opposite in every bin. The flatness test used here
+is judged on the median-smoothed luma, which is conservative for the real images: some genuinely
+flat regions are rejected because their noise survives the median.
+
+**Predictions, with the noise floor from E-020 as the bar.** Aggregate differences under 0.01 and
+per-class differences under 0.025 mean nothing.
+
+1. If matching sensor statistics matters, 21-class mAP@0.5 rises by more than 0.01 from 0.760.
+2. The classes that should gain, if any, are the dark ones, whose real appearance is most changed
+   by chroma noise. **This is a weak prediction and is stated as such**: the darkest class we have,
+   the master chef can, already scores 0.963, and the brightest failing one, the scissors, scores
+   0.006. The luminance-to-accuracy relation does not hold across the existing classes, so a gain
+   concentrated in dark classes would be evidence and its absence would not be counter-evidence.
+3. Synthetic test accuracy should *fall* slightly, because the model is now trained on degraded
+   images and tested on clean ones. A synthetic score that rises would suggest the augmentation is
+   acting as a regulariser rather than closing a domain gap, which is a different claim.
+
+**What would falsify the direction.** A change in 21-class mAP within ±0.01 of 0.760 means the gap,
+though real and large in grey levels, does not cost this detector anything — and the next thing to
+try would be the spatial correlation the augmentation does not model, not more amplitude.
