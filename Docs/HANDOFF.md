@@ -1,3 +1,7 @@
+> **This is a working log, not the entry point.** It is written for whoever picks the project
+> up next and is appended to rather than rewritten, so the top is the oldest state and the
+> bottom is the current one. Start at [README.md](../README.md).
+
 # Handoff
 
 ## READ FIRST — M6 detector result is rejected (2026-08-02)
