@@ -2204,25 +2204,47 @@ void ASWCaptureRig::ApplyFrameSample(const FSWFrameRandomizationSample& Sample)
 		// Crowding alone could not produce this and the reason is pass three: it forbids
 		// any pair whose plan-view bounds overlap, which is exactly what stacking is. A
 		// stacked pair is therefore recorded and skipped there rather than pushed apart.
-		if (Placed.Num() >= 2 && CrowdingProfile == 3)
+		// Every frame, not one in four. The arithmetic decides it: the real population has
+		// 16.6% of objects with their box more than half covered, and at 4.6 objects per
+		// frame one stacked pair in every fourth frame cannot exceed about 5% however well
+		// it is placed. This was implemented twice before that sum was done.
+		if (Placed.Num() >= 2)
 		{
 			FRandomStream StackStream(DeriveFrameSeed(Sample.FrameSeed, 7717));
-			// The base is the object with the widest plan-view footprint, the rider the one
-			// with the smallest, so the rider fits and the pair reads as a thing on a thing.
-			int32 BaseRank = INDEX_NONE, RiderRank = INDEX_NONE;
-			float WidestArea = -1.0f, NarrowestArea = TNumericLimits<float>::Max();
-			for (int32 Rank = 0; Rank < Placed.Num(); ++Rank)
+			// Up to two pairs, because one is not enough to reach the target rate: at 4.6
+			// objects per frame a single rider is about 8% of instances and the real
+			// population sits at 16.6%.
+			const int32 StackAttempts = Placed.Num() >= 5 ? 2 : 1;
+			TSet<int32> Used;
+			for (int32 Attempt = 0; Attempt < StackAttempts; ++Attempt)
 			{
-				FVector Origin, Extent;
-				Placed[Rank].Actor->GetActorBounds(false, Origin, Extent);
-				const float PlanArea = 4.0f * Extent.X * Extent.Y;
-				if (PlanArea > WidestArea) { WidestArea = PlanArea; BaseRank = Rank; }
-				if (PlanArea < NarrowestArea) { NarrowestArea = PlanArea; RiderRank = Rank; }
-			}
-			// Only if the rider actually fits on the base, with room to spare.
-			if (BaseRank != INDEX_NONE && RiderRank != INDEX_NONE && BaseRank != RiderRank
-				&& NarrowestArea * 2.0f < WidestArea)
-			{
+				int32 BaseRank = INDEX_NONE, RiderRank = INDEX_NONE;
+				float BestBaseScore = -1.0f, NarrowestArea = TNumericLimits<float>::Max();
+				float WidestArea = 0.0f;
+				for (int32 Rank = 0; Rank < Placed.Num(); ++Rank)
+				{
+					if (Used.Contains(Rank))
+					{
+						continue;
+					}
+					FVector Origin, Extent;
+					Placed[Rank].Actor->GetActorBounds(false, Origin, Extent);
+					const float PlanArea = 4.0f * Extent.X * Extent.Y;
+					// Flattest broad object, not merely the widest: choosing by footprint
+					// alone picks the pitcher and the cleanser, which are broad because they
+					// are tall, and a rider perched on one appears above it rather than
+					// within its outline. A low wide base with the camera thirty degrees
+					// above puts the rider inside the base's box, which is what 81% of real
+					// scissors do on their sugar box.
+					const float Score = PlanArea / FMath::Max(2.0f * Extent.Z, 1.0f);
+					if (Score > BestBaseScore) { BestBaseScore = Score; BaseRank = Rank; WidestArea = PlanArea; }
+					if (PlanArea < NarrowestArea) { NarrowestArea = PlanArea; RiderRank = Rank; }
+				}
+				if (BaseRank == INDEX_NONE || RiderRank == INDEX_NONE || BaseRank == RiderRank
+					|| NarrowestArea * 2.0f >= WidestArea)
+				{
+					break;
+				}
 				FVector BaseOrigin, BaseExtent, RiderOrigin, RiderExtent;
 				Placed[BaseRank].Actor->GetActorBounds(false, BaseOrigin, BaseExtent);
 				Placed[RiderRank].Actor->GetActorBounds(false, RiderOrigin, RiderExtent);
@@ -2236,6 +2258,8 @@ void ASWCaptureRig::ApplyFrameSample(const FSWFrameRandomizationSample& Sample)
 				Placed[RiderRank].Actor->SetActorLocation(
 					Target, false, nullptr, ETeleportType::TeleportPhysics);
 				Placed[RiderRank].RestsOnRank = BaseRank;
+				Used.Add(BaseRank);
+				Used.Add(RiderRank);
 			}
 		}
 
