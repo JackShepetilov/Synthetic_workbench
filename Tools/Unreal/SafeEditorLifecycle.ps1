@@ -215,7 +215,7 @@ function Start-Editor {
         $env:UE_SKIP_UBT_SDK_SETUP = "1"
         $editorProcess = Start-Process -FilePath $EditorFile `
             -ArgumentList @($quotedProject, "-unattended", "-ModelContextProtocolStartServer") `
-            -WindowStyle Normal `
+            -WindowStyle Minimized `
             -PassThru
     }
     finally {
