@@ -1251,3 +1251,48 @@ be recorded as a trade rather than as an improvement in both directions.
 
 **Adopted as the new baseline for the next comparison.** v8's dataset and checkpoint replace v5 as
 the reference, with the large clamp's regression carried as a known open item.
+
+## E-023 correction — the clamp hypothesis was wrong, and merging the pair would hide it
+
+**Date:** 2026-08-06, written the same day as E-023 and correcting it.
+
+E-023 proposed that the large clamp's fall from 0.938 to 0.506 came from the two clamps becoming
+*more alike* once both were placed in their natural resting pose, since they differ almost only in
+size. **That is not what the predictions show.**
+
+| large clamp, 150 real instances | v5 | v8 |
+|---|---|---|
+| labelled correctly | 143 | 66 |
+| **no confident detection at all** | 5 | **84** |
+| labelled extra-large clamp | 2 | **0** |
+
+Not one of the 150 large clamps is called an extra-large clamp in v8. The class is not being
+confused; it has stopped being detected. The same is true in the other direction to a lesser
+degree: the extra-large clamp goes from 57 undetected to 86.
+
+**What the numbers do support** is a size explanation, and a sharper one. Median rendered area:
+
+| class | real | v5 | v8 | v8 / real |
+|---|---|---|---|---|
+| 051_large_clamp | 9,214 | 9,446 | **7,376** | 0.80 |
+| 052_extra_large_clamp | 10,818 | 12,516 | **13,515** | 1.25 |
+
+The natural resting pose shrank our large clamp by 22% and grew the extra-large one. For a pair
+distinguished only by size, that moves the size boundary the model learns away from the real one:
+our "large" is now smaller than a real large, and our "extra large" bigger than a real extra large,
+so real instances of both fall in the gap between them. That is a concrete and correctable defect,
+where "they became more alike" was neither.
+
+**On making the benchmark lenient about this pair.** Merging them was measured on the frozen
+predictions rather than argued: 21-class mAP@0.5 goes 0.7604 to 0.7736 at v5 and **0.7786 to
+0.8119 at v8**. The merged class scores AP 0.670 at a recall of **0.433** — after merging it is
+still the worst class in the set. The gain comes from averaging over one bad class instead of two,
+not from anything working better, and it would paper over a detection failure that has nothing to
+do with taxonomy.
+
+**Rejected as a primary metric, for the same reason as D-071.** A superclass score is a legitimate
+*secondary* diagnostic if it is declared before a run and reported beside the primary, never in
+place of it. Introduced now, after a regression, on the pair that caused the regression, it is the
+pattern this project has already been burned by three times: the `representative` folder, an
+average precision quoted with a recall of zero, and the proposal to drop the five unscoreable
+classes. The number would improve because the question changed.
