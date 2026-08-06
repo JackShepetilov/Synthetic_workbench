@@ -1106,3 +1106,56 @@ while ours is now 1.57, lying flat, because the weighting prefers the most stabl
 are arranged by people, who stand a cereal box up; a physical stability prior is not a model of
 that. If the aggregate improves but the box-like classes lose, this is the reason, and the fix is a
 weighting that admits deliberately-placed poses rather than a different stability threshold.
+
+## E-022 outcome — the poses are right and the weighting is not
+
+**Date:** 2026-08-06. `detector_v7_poses`, SHA-256
+`9D18C0D11446A9048DAB2BCDEB09CC83E5E2BEE746E305A3362B40B7CF794507`.
+
+| real, 21-class | v5 | repeat (floor) | poses |
+|---|---|---|---|
+| mAP@0.5 | 0.7604 | 0.7565 | 0.7568 |
+| precision | 0.7046 | 0.6941 | **0.7434** |
+| recall | 0.7687 | 0.7605 | **0.6593** |
+| true positives | 1672 | 1654 | 1434 |
+| false positives | 701 | 729 | **495** |
+
+**Prediction 1 is falsified.** mAP moved −0.0036, inside the noise floor. Precision rose 0.039,
+which is above it, and recall fell 0.109, which is far above it: the change trades recall for
+precision and leaves the aggregate where it was.
+
+**Prediction 4 was mine and it was wrong, which is the most useful thing here.** It was declared
+that the mug would *not* recover, on the grounds that it is a detection failure rather than a pose
+failure and its aspect spread barely moved. `025_mug` went from AP **0.002 to 0.331**, and it was
+found in 12 of 75 frames before. The mug was not being missed because it is small or dark. It was
+being missed because a third of its training appearances had it lying on its side.
+
+| gained | | lost | |
+|---|---|---|---|
+| 025_mug | **+0.329** | 007_tuna_fish_can | **−0.387** |
+| 052_extra_large_clamp | +0.234 | 051_large_clamp | −0.333 |
+| 035_power_drill | +0.067 | 011_banana | −0.047 |
+| 061_foam_brick | +0.050 | 003_cracker_box | −0.034 |
+| 002_master_chef_can | +0.035 | | |
+
+**Predictions 2 and 3 are both half wrong, and the pattern that explains it was written down in
+advance as a caveat and then underrated.** The stability weighting treats upside-down as exactly as
+likely as right-way-up: the tuna can's two best poses are ±Z at 68 and 68 degrees, so half its
+appearances now show the blank metal underside rather than the printed lid. Real objects are placed
+by people, right way up. The same argument covers the cracker box, which E-022 predicted, and the
+banana. It is the single mechanism behind every loss in the table, and it is not a reason to
+abandon per-class poses — it is a missing term in how they are weighted.
+
+**The two clamps swapped rather than both moving.** The extra-large gained 0.234 while the large
+lost 0.333. They are the confusable pair — they differ from each other almost only in size — so
+this is one decision boundary moving, not two independent results.
+
+**What to change, and it is one number per pose rather than a new idea.** Weight a resting pose by
+its toppling energy *and* by whether it presents the object's distinctive face. The cheap form is a
+per-class "preferred up axis" taken from the real ground truth already measured for D-072 — used
+here as a prior on which of several computed stable poses people actually choose, not as the source
+of the poses themselves, which stays geometric. Every class checked has its real axis inside the
+computed set, so this is a re-weighting and needs no new geometry.
+
+**Not adopted as it stands.** v5 remains the reference for the next comparison: this run buys
+precision at more recall than it is worth, and the fix for the losing half is identified.
