@@ -1159,3 +1159,46 @@ computed set, so this is a re-weighting and needs no new geometry.
 
 **Not adopted as it stands.** v5 remains the reference for the next comparison: this run buys
 precision at more recall than it is worth, and the fix for the losing half is identified.
+
+## E-023 — The natural-orientation share, declared before its result
+
+**Date:** 2026-08-06. `detector_v8_poses_natural`, declared before training finishes.
+
+**One change against v7.** Half of each class's appearances go to the orientation the mesh is
+stored in; toppling energy divides the rest. Nothing else moves. This addresses the single
+mechanism E-022 identified behind every one of its losses.
+
+**Two measurements taken on the generated frames before any detector saw them.**
+
+*It fixed what it was aimed at.* The cracker box's median half-height goes from 3.81 cm to
+**10.67 cm** — it now stands up, where the stability weighting had it lying on its largest face in
+almost every frame. Real cracker boxes have a median bounding-box aspect of 0.66, taller than wide.
+
+*It does not fix the tuna can, and the reason is worth stating.* Median object saturation is
+0.195 before and 0.194 after; the half-height is 1.69 cm in both. A tuna can's two ±Z poses are
+almost equally stable, 68 degrees against 68, so toppling energy already gave them 0.485 each and
+reserving 0.50 for the natural one changes almost nothing: the can still shows its blank underside
+in 47% of appearances. **A reserved share only helps a class whose natural pose was previously
+under-weighted.** The tuna can's −0.387 in E-022 is therefore predicted to persist, and that
+prediction is written here rather than explained afterwards.
+
+**The share is 0.5 and it is not tuned.** The obvious response to the paragraph above is to raise
+it until the can behaves, which would be fitting a free parameter to a known failure. The real
+ground truth already measured for D-072 gives an anchor instead: over 29 (scene, instance)
+observations in the calibration population, **18 are in the mesh's natural orientation — 0.62 with
+a standard error of 0.09**, so 0.5 sits 1.3 standard errors away and is not distinguishable from
+the empirical value at this sample size. Moving it would be tuning inside the noise of its own
+estimate. This is one global scalar informed by the calibration population, declared as such; it is
+a far weaker use of that data than copying per-class axes, which D-072 rejected.
+
+**Predictions.**
+
+1. The classes that lost in E-022 through the upside-down mechanism recover: cracker box and
+   banana back to within noise of v5.
+2. `007_tuna_fish_can` does **not** recover, for the reason above.
+3. The classes that gained in E-022 — the mug, the extra-large clamp, the drill — hold their gains,
+   since nothing about their weighting has been reversed.
+4. Aggregate mAP@0.5 exceeds v5's 0.7604 by more than the 0.01 floor. If it does not, per-class
+   resting poses do not pay for themselves on this benchmark, whatever they do to the rendered
+   distributions, and the honest conclusion is that the aspect-ratio mismatch was never what the
+   detector was failing on.
