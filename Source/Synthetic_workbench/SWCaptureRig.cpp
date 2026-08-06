@@ -289,6 +289,15 @@ namespace
 		float ScaleMax = 2.2f;
 		float TintMin = 0.05f;
 		float TintMax = 0.9f;
+		// Textured surfaces rather than a flat tint. The real clutter the detector fires on
+		// is a printed cardboard box, a wall outlet and a sheet of paper on a table; what
+		// separates them from our primitives is print and grain, not shape.
+		TArray<FString> MaterialPaths;
+		// Share of visible distractors that lie flat on the tabletop instead of floating
+		// behind it. Still behind the object cluster, so D-069's rule is untouched.
+		float TabletopShare = 0.0f;
+		float TabletopFlattenZ = 0.12f;
+		float TabletopMaxPitchRollDegrees = 4.0f;
 	};
 
 	thread_local FM7DistractorConfig GSWM7Distractors;
@@ -769,6 +778,36 @@ namespace
 		ReadNumber(*Placement, TEXT("height_max_cm"), OutConfig.HeightMaxCm);
 		ReadNumber(*Placement, TEXT("scale_min"), OutConfig.ScaleMin);
 		ReadNumber(*Placement, TEXT("scale_max"), OutConfig.ScaleMax);
+
+		const TSharedPtr<FJsonObject>* Appearance = nullptr;
+		if (Root->TryGetObjectField(TEXT("appearance"), Appearance) && Appearance != nullptr)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Materials = nullptr;
+			if ((*Appearance)->TryGetArrayField(TEXT("materials"), Materials) && Materials != nullptr)
+			{
+				for (const TSharedPtr<FJsonValue>& Value : *Materials)
+				{
+					const FString Path = Value->AsString();
+					if (!Path.IsEmpty())
+					{
+						OutConfig.MaterialPaths.Add(Path);
+					}
+				}
+			}
+		}
+
+		const TSharedPtr<FJsonObject>* Tabletop = nullptr;
+		if (Root->TryGetObjectField(TEXT("tabletop"), Tabletop) && Tabletop != nullptr)
+		{
+			ReadNumber(*Tabletop, TEXT("share"), OutConfig.TabletopShare);
+			ReadNumber(*Tabletop, TEXT("flatten_z"), OutConfig.TabletopFlattenZ);
+			ReadNumber(*Tabletop, TEXT("max_pitch_roll_degrees"), OutConfig.TabletopMaxPitchRollDegrees);
+			if (OutConfig.TabletopShare < 0.0f || OutConfig.TabletopShare > 1.0f)
+			{
+				OutError = TEXT("distractor tabletop share must lie between zero and one");
+				return false;
+			}
+		}
 		OutConfig.bValid = true;
 		return true;
 	}
@@ -1037,18 +1076,30 @@ namespace
 			Actor->SetActorHiddenInGame(false);
 			++GSWM7DistractorsVisible;
 
+			// A share of them lies flat on the tabletop rather than floating behind it. A
+			// sheet of paper on a wooden table is the single largest source of confident
+			// background false positives and the scene had no analogue of it. They stay
+			// behind the object cluster by the same margin, so an actor the mask pass
+			// cannot see still cannot occlude a target - D-069's rule is untouched.
+			const bool bOnTabletop = Stream.FRand() < GSWM7Distractors.TabletopShare;
 			const float Depth = GSWM7Distractors.BehindMarginCm
-				+ Stream.FRandRange(0.0f, GSWM7Distractors.DepthSpreadCm);
+				+ Stream.FRandRange(0.0f, bOnTabletop
+					? FMath::Min(40.0f, GSWM7Distractors.DepthSpreadCm)
+					: GSWM7Distractors.DepthSpreadCm);
 			const float Lateral = Stream.FRandRange(
 				-GSWM7Distractors.LateralSpreadCm, GSWM7Distractors.LateralSpreadCm);
-			const float Height =
-				Stream.FRandRange(GSWM7Distractors.HeightMinCm, GSWM7Distractors.HeightMaxCm);
+			const float Height = bOnTabletop
+				? 0.0f
+				: Stream.FRandRange(GSWM7Distractors.HeightMinCm, GSWM7Distractors.HeightMaxCm);
 			const FVector Location = Sample.ObjectLocation + Away * Depth + Across * Lateral
 				+ FVector(0.0f, 0.0f, Height);
+			const float TiltLimit = bOnTabletop
+				? GSWM7Distractors.TabletopMaxPitchRollDegrees
+				: 20.0f;
 			const FRotator Rotation(
-				Stream.FRandRange(-20.0f, 20.0f),
+				Stream.FRandRange(-TiltLimit, TiltLimit),
 				Stream.FRandRange(0.0f, 360.0f),
-				Stream.FRandRange(-20.0f, 20.0f));
+				Stream.FRandRange(-TiltLimit, TiltLimit));
 			const float Scale =
 				Stream.FRandRange(GSWM7Distractors.ScaleMin, GSWM7Distractors.ScaleMax);
 			Actor->SetActorLocationAndRotation(
@@ -1056,15 +1107,32 @@ namespace
 			// Per-axis variation kept mild. It multiplies the scale rather than replacing it,
 			// so a wide range here compounds with the range above - that is how the first
 			// attempt reached three and a half metres from a stated maximum of 2.2.
+			// Flattening the vertical axis turns a cube into a slab and a cylinder into a
+			// disc, which is the shape of the paper, the box lid and the folder the real
+			// frames contain.
+			const float VerticalFactor = bOnTabletop ? GSWM7Distractors.TabletopFlattenZ : 1.0f;
 			Actor->SetActorScale3D(FVector(
 				Scale * Stream.FRandRange(0.7f, 1.3f),
 				Scale * Stream.FRandRange(0.7f, 1.3f),
-				Scale * Stream.FRandRange(0.7f, 1.3f)));
+				Scale * Stream.FRandRange(0.7f, 1.3f) * VerticalFactor));
 
 			UStaticMeshComponent* Component = Actor->FindComponentByClass<UStaticMeshComponent>();
 			if (Component == nullptr)
 			{
 				continue;
+			}
+			// A textured surface drawn per frame, then tinted. The tint alone left every
+			// distractor a flat colour, and print and grain are what the real clutter has.
+			if (GSWM7Distractors.MaterialPaths.Num() > 0)
+			{
+				const int32 MaterialIndex =
+					Stream.RandRange(0, GSWM7Distractors.MaterialPaths.Num() - 1);
+				UMaterialInterface* Surface = LoadObject<UMaterialInterface>(
+					nullptr, *GSWM7Distractors.MaterialPaths[MaterialIndex]);
+				if (Surface != nullptr)
+				{
+					Component->SetMaterial(0, Surface);
+				}
 			}
 			UMaterialInstanceDynamic* Dynamic =
 				Cast<UMaterialInstanceDynamic>(Component->GetMaterial(0));

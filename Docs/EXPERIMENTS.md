@@ -1202,3 +1202,52 @@ a far weaker use of that data than copying per-class axes, which D-072 rejected.
    resting poses do not pay for themselves on this benchmark, whatever they do to the rendered
    distributions, and the honest conclusion is that the aspect-ratio mismatch was never what the
    detector was failing on.
+
+## E-023 outcome — the poses pay for themselves, and one prediction failed in the useful direction
+
+**Date:** 2026-08-06. `detector_v8_poses_natural`.
+
+| real, 21-class | v5 | v7 stability only | v8 natural share |
+|---|---|---|---|
+| mAP@0.5 | 0.7604 | 0.7568 | **0.7786** |
+| precision | 0.7046 | 0.7434 | **0.7617** |
+| recall | 0.7687 | 0.6593 | 0.6524 |
+| false positives | 701 | 495 | **444** |
+
+**Prediction 4 holds.** mAP is 0.018 above v5, past the 0.01 floor. Per-class resting poses pay for
+themselves, which the stability-only weighting of v7 could not show.
+
+**Prediction 1 holds.** The cracker box returns to 0.994 from 0.950 and the banana to 1.000 from
+0.953, both back to v5.
+
+**Prediction 2 is falsified, and the failure is more interesting than the prediction.** It was
+declared that `007_tuna_fish_can` would not recover, because its two opposite poses are almost
+equally stable and reserving half for the natural one moves its weight from about 0.485 to 0.50.
+It recovered completely: 0.597 to **0.992**, above its v5 value. **A weight change of 0.015 cannot
+explain a 0.395 change in average precision, so the mechanism proposed in E-022 for that class is
+not what was happening.** What did happen is not established. Two candidates worth separating
+before either is believed: the third pose, a side rest at 15 degrees, went from 0.03 to 0.03 and
+cannot be it; and the class may simply be unstable near a decision boundary, though its run-to-run
+spread in E-020 was 0.006. This is left open rather than explained.
+
+**Prediction 3 mostly holds.** The mug keeps and extends its gain, 0.331 to **0.400** against
+0.002 at v5; the drill holds at 0.690; the extra-large clamp gives back part of its gain, 0.566 to
+0.442, still well above v5's 0.332.
+
+**The one substantial loss, and a hypothesis for it.** `051_large_clamp` falls 0.938 to **0.506**,
+and it fell in v7 too, so this is a trend rather than a wobble. Its partner gained. The two clamps
+differ from each other almost only in size, and they are the pair the detector has always confused.
+The hypothesis is that the old uniform orientations were accidentally carrying discriminative
+information for this pair — the same object seen in three arbitrary orientations produces
+silhouettes a size-only distinction does not — and putting both clamps in their natural resting
+pose makes them *more* alike, not less. If that is right it is a general caution: **matching the
+real pose distribution can remove a cue that was doing work, and a pair distinguished only by scale
+is where it will show first.**
+
+**Recall is still 0.116 below v5** while precision is 0.057 above it. The detector emits fewer and
+better detections. Whether that trade is wanted depends on the use, and for this project's stated
+aim — a demonstrator whose predictions can be trusted — the precision is worth more, but it should
+be recorded as a trade rather than as an improvement in both directions.
+
+**Adopted as the new baseline for the next comparison.** v8's dataset and checkpoint replace v5 as
+the reference, with the large clamp's regression carried as a known open item.
