@@ -922,3 +922,41 @@ up: a per-class defect propagating into a conclusion about a policy.
 **What has not changed.** 21-class recall for the mug stays at 0.013 and scissors at 0.000, the
 two classes E-019 separated out as localisation rather than labelling failures. Nothing here
 addressed them. The sealed test population has still never been read.
+
+## E-020 — The noise floor, measured at last
+
+**Date:** 2026-08-06. `detector_v5_repeat` trains on the byte-identical v5 dataset with the
+identical seed, schedule and recipe as `detector_v5`. The only thing that differs between them
+is that the installed CUDA ROI Align backward kernel is not deterministic. Every comparison this
+milestone has made rests on being able to tell a change from this.
+
+| real, 21-class | v5 | repeat | difference |
+|---|---|---|---|
+| mAP@0.5 | 0.7604 | 0.7565 | −0.0038 |
+| precision | 0.7046 | 0.6941 | −0.0105 |
+| recall | 0.7687 | 0.7605 | −0.0083 |
+| false positives | 701 | 729 | +28 |
+
+Per-class AP@0.5, absolute difference: **median 0.009, p90 0.025, maximum 0.094**. The maximum is
+`052_extra_large_clamp`, which moves 0.332 to 0.237 — a class that barely works is also the least
+stable, which is worth remembering before reading anything into its future movements.
+
+**How to use these numbers.** An aggregate mAP difference under about 0.01 says nothing. A
+per-class AP difference under about 0.025 says nothing for a working class, and under about 0.10
+says nothing for a broken one. Averages over many classes are tighter: the standard error of a
+mean over eleven classes at this spread is about 0.01.
+
+**What survives, re-read against the floor.**
+
+- E-019's brick recovery, +0.740, is two orders above the floor. Solid.
+- E-017's gain, mAP 0.706 to 0.738, and E-018's loss, 0.738 to 0.712, are both above the
+  aggregate floor of 0.004. Solid.
+- E-018's class-balance summary — primary −0.012 against secondary −0.033 — is a difference of
+  0.021 between two means, which is about two standard errors. It was marginal even before D-070
+  showed one of its inputs was a bug. The corrected version, +0.035 against −0.006, is not.
+- E-019's five-class precision drop of 0.035 is about three times the aggregate precision floor
+  measured here, so it is probably real, but it is the kind of margin that would have been called
+  a result with no floor to compare it against.
+
+**What it cost:** one training run, no engine. That it was not measured until the fifth detector
+of this milestone is the finding worth carrying forward.

@@ -415,3 +415,36 @@ the v4 dataset is preserved beside them as `*_v4_prebrickfix`. Checkpoint and me
 4. **Whole-frame saturation, 0.344 against a real 0.516.** The chroma audit narrows this: object
    chroma tracks the source textures on all twenty other classes, so the deficit is in the
    tabletop, backdrop and distractors rather than the objects.
+
+## Work queue status — updated as items complete, 2026-08-06
+
+A scheduled task (`resume-m7-pose-clutter-noise`, fires 05:55 on 6 August) may start a fresh
+session to continue this queue. **It must read this block first and skip anything already done.**
+
+| # | item | status | artefacts |
+|---|---|---|---|
+| 1 | Run-to-run noise floor | **DONE** | `detector_v5_repeat`, `detector_v5_repeat_on_real_21class`, E-020 |
+| 2 | Sensor-noise augmentation | in progress | `detector_v6_noise` — done when its `training_summary.json` and a `detector_v6_noise_on_real_21class` evaluation exist and E-021 is written |
+| 3 | Per-class stable resting poses | not started | needs `Config/SyntheticWorkbench/resting_poses_m7.json` filled from Unreal mesh vertices, a C++ sampler change, regeneration, retrain |
+| 4 | Textured clutter on the tabletop | not started | — |
+
+**Item 1 result, needed by everything after it.** Two trainings on byte-identical data with the
+same seed differ by mAP 0.004, precision 0.011, recall 0.008; per-class AP by a median of 0.009,
+p90 0.025, maximum 0.094. Nothing below those is a result.
+
+**Item 3, where it stands.** `Tools/Python/synthetic_workbench/stable_poses.py` computes stable
+resting orientations from mesh geometry and is verified against a cube (6 poses), a slab (2), a
+rod (4 — the long sides, correctly refusing to stand it on end) and a sphere. What is NOT yet
+done: the four oldest classes have no source OBJ on disk (`Data/Source/YCB/003_cracker_box` and
+the other three are absent, only their normalized FBX survives), so vertices must be pulled from
+the Editor with `unreal.ProceduralMeshLibrary.get_section_from_static_mesh`. Doing it that way for
+all twenty-one is better anyway, because it measures the mesh frame the renderer actually uses.
+`Config/SyntheticWorkbench/resting_poses_m7.json` currently holds output from the superseded
+first attempt and must be regenerated before it is trusted.
+
+The real resting orientations were measured from BOP ground truth for cross-checking, calibration
+scenes only: most classes rest on a single axis with a tilt under 8 degrees, and different classes
+use different axes — sugar box +X, power drill +Y, mug +Z — which is what the uniform three
+orientations in `M7RestingOrientation` get wrong. That measurement is a **check**, not the source:
+with one to three instances per class over six scenes it cannot be a distribution, and fitting the
+generator to it would be fitting to the calibration population.
