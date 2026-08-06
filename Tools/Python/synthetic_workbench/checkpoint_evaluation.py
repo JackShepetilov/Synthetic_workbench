@@ -205,10 +205,22 @@ def evaluate_checkpoint_on_real(
     checkpoint_classes = {
         int(class_id): str(name) for class_id, name in checkpoint["class_names"].items()
     }
-    if checkpoint_classes != dataset.categories:
+    # The checkpoint may know more classes than the manifest annotates, and the declared
+    # protocol says what happens then: the sixteen secondary identifiers are discarded before
+    # scoring and the five-class predictions are evaluated against the unchanged manifest. What
+    # is not allowed is disagreement about the classes they share - an id meaning one object to
+    # the detector and another to the ground truth would score nonsense.
+    shared = {
+        class_id: name
+        for class_id, name in checkpoint_classes.items()
+        if class_id in dataset.categories
+    }
+    if shared != dataset.categories:
         raise ValueError(
             f"checkpoint/real manifest class catalog mismatch: {checkpoint_classes} != {dataset.categories}"
         )
+    scored_class_ids = set(dataset.categories)
+    discarded_class_ids = sorted(set(checkpoint_classes) - scored_class_ids)
     model = build_model(num_classes=int(checkpoint["num_classes"]), pretrained=False)
     model.load_state_dict(checkpoint["model_state"])
     model.to(device)
@@ -220,9 +232,25 @@ def evaluate_checkpoint_on_real(
         collate_fn=detection_collate,
         pin_memory=device.type == "cuda",
     )
+    unfiltered_predictions: list[dict] = []
     metrics, predictions = evaluate_model(
-        model, loader, dataset.categories, device, score_threshold=score_threshold
+        model,
+        loader,
+        dataset.categories,
+        device,
+        score_threshold=score_threshold,
+        scored_class_ids=scored_class_ids,
+        unfiltered_sink=unfiltered_predictions,
     )
+    metrics["scoring_protocol"] = {
+        "scored_class_ids": sorted(scored_class_ids),
+        "discarded_class_ids": discarded_class_ids,
+        "note": (
+            "Predictions carrying a class the frozen manifest does not annotate are discarded "
+            "before scoring, so the metric is over the same five classes, images and ground "
+            "truth as Milestone 6."
+        ),
+    }
     output_directory.mkdir(parents=True, exist_ok=True)
     (output_directory / "real_metrics.json").write_text(
         json.dumps(metrics, indent=2) + "\n", encoding="utf-8"

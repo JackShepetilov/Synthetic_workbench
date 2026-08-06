@@ -25,6 +25,17 @@ foreach ($RequiredPath in @($EngineSource, $VsDevCmd, $Compiler, $Linker, $Compi
     }
 }
 
+# VsDevCmd.bat resolves the toolchain through vswhere.exe, which lives in the shared
+# Visual Studio Installer directory and is not always on PATH. Put it there explicitly
+# so this build does not depend on ambient shell state.
+$VsInstallerDir = "C:\Program Files (x86)\Microsoft Visual Studio\Installer"
+if (-not (Test-Path -LiteralPath (Join-Path $VsInstallerDir "vswhere.exe"))) {
+    throw "Required cpp-only build input is missing: $VsInstallerDir\vswhere.exe"
+}
+if (($env:PATH -split ';') -notcontains $VsInstallerDir) {
+    $env:PATH = "$VsInstallerDir;$env:PATH"
+}
+
 $CompileCommand = 'call "{0}" -arch=x64 -host_arch=x64 -vcvars_ver=14.44 && "{1}" @"{2}"' -f `
     $VsDevCmd, $Compiler, $CompileResponse
 Push-Location $EngineSource

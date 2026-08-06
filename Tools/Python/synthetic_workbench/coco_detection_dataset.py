@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import torch
@@ -8,9 +9,19 @@ from PIL import Image
 from torch.utils.data import Dataset
 from torchvision.transforms.functional import pil_to_tensor
 
+from synthetic_workbench.class_ids import validate_dense_class_ids
+
 
 class CocoDetectionDataset(Dataset):
-    def __init__(self, split_directory: Path) -> None:
+    def __init__(
+        self,
+        split_directory: Path,
+        expected_class_ids: list[int] | None = None,
+        image_augmentation: Callable[[torch.Tensor], torch.Tensor] | None = None,
+    ) -> None:
+        # Photometric only, and applied after the tensor is built: it must not be able to
+        # move a box, so nothing geometric belongs here.
+        self.image_augmentation = image_augmentation
         self.split_directory = split_directory.resolve()
         annotation_path = self.split_directory / "annotations_coco.json"
         if not annotation_path.is_file():
@@ -20,8 +31,9 @@ class CocoDetectionDataset(Dataset):
         self.categories = {
             int(item["id"]): str(item["name"]) for item in document["categories"]
         }
-        if sorted(self.categories) != [1, 2, 3, 4, 5]:
-            raise ValueError("detector dataset requires stable class IDs [1,2,3,4,5]")
+        self.class_ids = validate_dense_class_ids(
+            self.categories, f"detector dataset {self.split_directory.name}", expected_class_ids
+        )
         annotations_by_image: dict[int, list[dict]] = {
             int(image["id"]): [] for image in self.images
         }
@@ -39,6 +51,8 @@ class CocoDetectionDataset(Dataset):
         image_record = self.images[index]
         image = Image.open(self.image_path(index)).convert("RGB")
         image_tensor = pil_to_tensor(image).float().div_(255.0)
+        if self.image_augmentation is not None:
+            image_tensor = self.image_augmentation(image_tensor)
 
         boxes: list[list[float]] = []
         labels: list[int] = []

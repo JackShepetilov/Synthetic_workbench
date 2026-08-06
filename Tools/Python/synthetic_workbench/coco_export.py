@@ -6,6 +6,13 @@ from pathlib import Path
 from synthetic_workbench.frame_validation import validate_frame_file
 
 
+# Mirrors `occlusion_quotas.visibility_floor.absolute_minimum_visible_pixels` in the dataset
+# specification. Kept as a constant rather than read from the spec because the export runs on
+# runs that declare no composition policy too, and the audit in dataset_spec checks the
+# exported annotations against the spec's own value, so a drift between the two is caught.
+MINIMUM_ANNOTATED_VISIBLE_PIXELS = 200
+
+
 def validate_coco_document(document: dict) -> None:
     category_ids = [int(category["id"]) for category in document.get("categories", [])]
     if not category_ids or len(category_ids) != len(set(category_ids)):
@@ -64,6 +71,8 @@ def export_run_to_coco(run_directory: Path, output_path: Path | None = None) -> 
     images: list[dict] = []
     annotations: list[dict] = []
     annotation_id = 1
+    excluded_below_floor = 0
+    not_visible = 0
     metadata_files = sorted(
         path
         for path in run_directory.glob("frame_*.json")
@@ -83,7 +92,26 @@ def export_run_to_coco(run_directory: Path, output_path: Path | None = None) -> 
                 "seed": int(metadata["seed"]),
             }
         )
+        # Objects an occluder hid completely leave no mask, so validate_frame_file never
+        # lists them and they cannot be annotated. Counted here for the same reason as the
+        # ones below the pixel floor: the composition plan counts placements, and the gap
+        # between placements and labels should be reported, not discovered as a mismatch.
+        not_visible += len(metadata["objects"]) - len(result["instances"])
         for instance in result["instances"]:
+            # An instance smaller than the declared absolute floor is not exported.
+            #
+            # The floor is the specification's `absolute_minimum_visible_pixels`, the part of
+            # D-052 about whether a label is learnable at all - as opposed to the fractional
+            # part, which only restated the occlusion ceiling that D-060 replaced with a share
+            # quota. Twenty-six instances across 19,530 survive their occluder by between one
+            # and 199 pixels; a box drawn round forty pixels of a bleach bottle teaches a
+            # detector nothing and is not worth the annotation.
+            #
+            # Instances with no visible pixels never reach here: they leave no mask, so
+            # validate_frame_file does not list them.
+            if int(instance["visible_pixel_count"]) < MINIMUM_ANNOTATED_VISIBLE_PIXELS:
+                excluded_below_floor += 1
+                continue
             annotation = {
                 "id": annotation_id,
                 "image_id": image_id,
@@ -116,6 +144,10 @@ def export_run_to_coco(run_directory: Path, output_path: Path | None = None) -> 
         "images": images,
         "annotations": annotations,
         "categories": categories,
+        # Carried in the document so the count is auditable rather than inferred from a
+        # shortfall against the composition plan.
+        "excluded_below_visible_pixel_floor": excluded_below_floor,
+        "placed_but_not_visible": not_visible,
     }
     validate_coco_document(document)
     output_path = output_path or run_directory / "annotations_coco.json"

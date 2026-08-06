@@ -11,6 +11,8 @@ from PIL import Image
 from torch.utils.data import Dataset
 from torchvision.transforms.functional import pil_to_tensor
 
+from synthetic_workbench.class_ids import validate_dense_class_ids
+
 
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
@@ -27,8 +29,7 @@ def load_real_evaluation_config(path: Path) -> dict:
     classes = document.get("classes", [])
     class_ids = [int(item["class_id"]) for item in classes]
     source_ids = [int(item["ycbv_object_id"]) for item in classes]
-    if class_ids != [1, 2, 3, 4, 5]:
-        raise ValueError("real evaluation requires stable class IDs [1,2,3,4,5]")
+    validate_dense_class_ids(class_ids, "real evaluation config")
     if len(set(source_ids)) != len(source_ids):
         raise ValueError("YCB-V source object IDs must be unique")
     selection = document.get("selection", {})
@@ -227,8 +228,12 @@ def build_real_manifest(dataset_root: Path, config_path: Path) -> dict:
             }
         )
 
-    if sorted(support) != [1, 2, 3, 4, 5]:
-        raise ValueError(f"real test does not cover all five classes: {sorted(support)}")
+    declared_class_ids = sorted(int(item["class_id"]) for item in config["classes"])
+    if sorted(support) != declared_class_ids:
+        raise ValueError(
+            f"real test does not cover every declared class: {sorted(support)} "
+            f"!= {declared_class_ids}"
+        )
     return {
         "schema_version": 1,
         "dataset_name": str(config["dataset_name"]),
@@ -282,7 +287,12 @@ def write_real_manifest(dataset_root: Path, config_path: Path, output_path: Path
 
 
 class RealManifestDetectionDataset(Dataset):
-    def __init__(self, dataset_root: Path, manifest_path: Path) -> None:
+    def __init__(
+        self,
+        dataset_root: Path,
+        manifest_path: Path,
+        expected_class_ids: list[int] | None = None,
+    ) -> None:
         self.dataset_root = dataset_root.resolve()
         self.manifest_path = manifest_path.resolve()
         document = json.loads(self.manifest_path.read_text(encoding="utf-8"))
@@ -292,8 +302,9 @@ class RealManifestDetectionDataset(Dataset):
         self.categories = {
             int(item["id"]): str(item["name"]) for item in document["categories"]
         }
-        if sorted(self.categories) != [1, 2, 3, 4, 5]:
-            raise ValueError("real detector dataset requires stable class IDs [1,2,3,4,5]")
+        self.class_ids = validate_dense_class_ids(
+            self.categories, "real detector dataset", expected_class_ids
+        )
         annotations_by_image: dict[int, list[dict]] = {
             int(image["id"]): [] for image in self.images
         }

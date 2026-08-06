@@ -24,6 +24,18 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=550001)
     parser.add_argument("--score-threshold", type=float, default=0.5)
     parser.add_argument(
+        "--sensor-noise",
+        type=Path,
+        default=None,
+        help="Measured sensor-noise profile to add to the training split as an augmentation",
+    )
+    parser.add_argument(
+        "--sensor-noise-scale",
+        type=float,
+        default=1.0,
+        help="Multiplier on the measured noise amplitude; 1.0 reproduces the measurement",
+    )
+    parser.add_argument(
         "--torch-home",
         type=Path,
         help="Reuse an explicit project-local torchvision cache instead of creating one beside the output",
@@ -54,6 +66,8 @@ def main() -> int:
         seed=args.seed,
         pretrained=not args.no_pretrained,
         score_threshold=args.score_threshold,
+        sensor_noise_config=args.sensor_noise,
+        sensor_noise_scale=args.sensor_noise_scale,
     )
     print(json.dumps(summary, indent=2))
     return 0

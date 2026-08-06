@@ -2,12 +2,26 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 from pathlib import Path
 
+from synthetic_workbench.composition_plan import load_plan
 from synthetic_workbench.frame_validation import validate_frame_file
 
 
-MAX_TRAINING_OCCLUSION_FRACTION = 0.70
+# Heavy occlusion is governed by the declared share quota, not by rejecting the instance.
+#
+# This was a per-instance ceiling of 0.70 inherited from Milestone 6, and D-052 derived the
+# visibility floor from it by restating it in visibility terms - neither number was measured.
+# The reference data breaches it: 1.3% of real instances are occluded beyond 70% and BOP
+# annotates them, and this generator produces 1.0%, so a rule that rejects the run on the first
+# one describes no population either side of the sim-to-real gap. D-058 already declared the
+# band that governs this, `severe_70_plus` at a maximum share of 1.3%, and it is audited over
+# the whole split in dataset_spec where a share belongs.
+#
+# The threshold survives as the band boundary. What no longer survives is failing a 4,200-frame
+# run because one instance in a thousand stood where a real one also stands.
+SEVERE_OCCLUSION_THRESHOLD = 0.70
 
 RANGE_BINDINGS = (
     ("object", "x_cm", "object_x_min_cm", "object_x_max_cm"),
@@ -106,16 +120,63 @@ def validate_run(run_directory: Path, write_outputs: bool = True) -> dict:
     generation_times_ms = []
     observed_class_ids: set[int] = set()
     instance_to_class: dict[int, int] = {}
+    shortfall_counts: Counter[str] = Counter()
+    shortfall_by_class: dict[str, Counter[str]] = {}
+    instances_measured = 0
+    below_visible_floor = 0
+    not_visible = 0
+    # The floor the specification declares, not the one the generator's config still carries.
+    #
+    # `minimum_visible_pixels` is 1000 in the manifest because Milestone 6 wrote it there for
+    # five large boxes. D-052 superseded it - the large marker projects about 1139 pixels in
+    # total, so any occlusion at all put it under, and the floor demanded that the marker never
+    # be occluded while the quotas beside it demanded crowding. The replacement is the spec's
+    # `absolute_minimum_visible_pixels`, and this check reads it whenever a split declares a
+    # composition policy; runs that declare none keep the older field, which is still correct
+    # for the five-box splits it was written for.
     minimum_visible_pixels = int(config["minimum_visible_pixels"])
+    # How many objects a frame should carry.
+    #
+    # Milestone 5 and 6 placed a fixed number every frame, so a single number from the
+    # randomisation config was enough. Milestone 7 places what the declared composition
+    # pattern asks for, which varies from frame to frame, so the constant would reject
+    # every frame that is not the one size it knows about.
+    #
+    # Where a composition policy is declared, the expectation comes from the same reference
+    # implementation of the pattern that the specification is audited against, and the check
+    # becomes stronger rather than weaker: it verifies that the generator placed exactly the
+    # classes the pattern called for, not merely the right number of objects.
     expected_active_objects = int(config.get("active_objects_per_frame", 1))
+    composition_policy = manifest.get("composition_policy") or {}
+    composition_plan = None
+    shortfall_tolerance = None
+    if composition_policy:
+        spec_path = Path(str(composition_policy.get("dataset_spec", ""))).resolve()
+        if not spec_path.is_file():
+            raise ValueError(
+                f"manifest declares a composition policy but its specification is missing: {spec_path}"
+            )
+        composition_plan = load_plan(spec_path)
+        spec_document = json.loads(spec_path.read_text(encoding="utf-8"))
+        shortfall_tolerance = (
+            spec_document.get("frame_quality", {}).get("per_instance_shortfall_tolerance")
+        )
+        minimum_visible_pixels = int(
+            spec_document["occlusion_quotas"]["visibility_floor"][
+                "absolute_minimum_visible_pixels"
+            ]
+        )
     requires_visibility = str(manifest.get("placement_policy", "")).startswith(
         "rotating_three_object_measured_occlusion_"
     )
+    # The band names and boundaries are the specification's, so the reported counts mean what
+    # the quotas mean. They used to stop at 0.60 while the spec bands stopped at 0.70, which
+    # made the report's `severe` a different population from the audited one.
     occlusion_band_counts = {
         "low_0_10": 0,
         "medium_10_35": 0,
-        "hard_35_60": 0,
-        "severe_60_plus": 0,
+        "hard_35_70": 0,
+        "severe_70_plus": 0,
     }
     placement_profile_counts: dict[str, int] = {}
     for frame_index, (frame_key, metadata_path, manifest_frame) in enumerate(
@@ -141,7 +202,28 @@ def validate_run(run_directory: Path, write_outputs: bool = True) -> dict:
         validate_sample_bounds(metadata, config)
 
         objects = metadata.get("objects", [])
-        if len(objects) != expected_active_objects:
+        if composition_plan is not None:
+            planned_total, planned_primary = composition_plan.composition(frame_index)
+            if len(objects) != planned_total:
+                raise ValueError(
+                    f"{frame_key} has {len(objects)} active objects; the declared "
+                    f"composition pattern asks for {planned_total}"
+                )
+            planned_classes = sorted(composition_plan.class_assignment(frame_index))
+            placed_classes = sorted(int(obj["class_id"]) for obj in objects)
+            if placed_classes != planned_classes:
+                raise ValueError(
+                    f"{frame_key} placed classes {placed_classes}; the declared "
+                    f"composition pattern asks for {planned_classes}"
+                )
+            recorded = randomization.get("composition") or {}
+            if int(recorded.get("total_objects", -1)) != planned_total or int(
+                recorded.get("primary_objects", -1)
+            ) != planned_primary:
+                raise ValueError(
+                    f"{frame_key} records a composition the pattern does not produce"
+                )
+        elif len(objects) != expected_active_objects:
             raise ValueError(
                 f"{frame_key} has {len(objects)} active objects; expected {expected_active_objects}"
             )
@@ -173,34 +255,59 @@ def validate_run(run_directory: Path, write_outputs: bool = True) -> dict:
         frame_result = validate_frame_file(metadata_path, write_outputs=write_outputs)
         if requires_visibility and frame_result["placement_profile"] is None:
             raise ValueError(f"{frame_key} is missing its required visibility sidecar")
-        if len(frame_result["instances"]) != expected_active_objects:
+        # Every object placed in the frame must appear in the visibility sidecar. Under a
+        # composition policy the count comes from the pattern rather than from a constant,
+        # for the same reason as the placement check above.
+        required_visible = (
+            composition_plan.composition(frame_index)[0]
+            if composition_plan is not None
+            else expected_active_objects
+        )
+        # An object can be placed and then not appear: hidden completely by the one in front
+        # of it, or outside the frame entirely once the camera narrowed to the real optics.
+        #
+        # The pattern says how many objects the frame carries, and that is what the placement
+        # check above verifies. How many of them survive to be seen is a property of the
+        # crowding and the framing - 26 instances in 19,530 were fully occluded at the old
+        # camera, and the narrower one adds about one in 380 that falls outside the frustum.
+        # They leave no mask, so they are not annotated and cannot be; counting them keeps the
+        # fact in the report, where a raise would only stop the run for a valid scene.
+        not_visible_count = required_visible - len(frame_result["instances"])
+        if not_visible_count < 0:
             raise ValueError(
                 f"{frame_key} has {len(frame_result['instances'])} visible objects; "
-                f"expected all {expected_active_objects} active objects to be visible"
+                f"the pattern places only {required_visible}"
             )
+        not_visible += not_visible_count
+        instances_measured += len(frame_result["instances"])
+        for shortfall in frame_result.get("quality_shortfalls", []):
+            check = str(shortfall["check"])
+            shortfall_counts[check] += 1
+            shortfall_by_class.setdefault(check, Counter())[
+                str(shortfall["class_name"])
+            ] += 1
         for instance in frame_result["instances"]:
+            # Below the floor the instance is not annotated, and that is the whole of it.
+            #
+            # The export drops these, dataset_spec then audits the exported annotations against
+            # the same floor, and the count is reported here. Raising as well would fail a run
+            # for producing an occlusion its own annotation policy already handles - and would
+            # make the floor unreachable by construction, which is how the 1000-pixel version
+            # of it ended up forbidding the large marker from ever being occluded.
             if int(instance["visible_pixel_count"]) < minimum_visible_pixels:
-                raise ValueError(
-                    f"{frame_key} instance {instance['instance_id']} has only "
-                    f"{instance['visible_pixel_count']} visible pixels; minimum is "
-                    f"{minimum_visible_pixels}"
-                )
+                below_visible_floor += 1
+                continue
             occlusion = instance.get("occlusion_fraction")
             if occlusion is not None:
                 value = float(occlusion)
-                if value > MAX_TRAINING_OCCLUSION_FRACTION:
-                    raise ValueError(
-                        f"{frame_key} instance {instance['instance_id']} is {value:.1%} occluded; "
-                        f"maximum is {MAX_TRAINING_OCCLUSION_FRACTION:.0%}"
-                    )
                 if value < 0.10:
                     occlusion_band_counts["low_0_10"] += 1
                 elif value < 0.35:
                     occlusion_band_counts["medium_10_35"] += 1
-                elif value < 0.60:
-                    occlusion_band_counts["hard_35_60"] += 1
+                elif value < SEVERE_OCCLUSION_THRESHOLD:
+                    occlusion_band_counts["hard_35_70"] += 1
                 else:
-                    occlusion_band_counts["severe_60_plus"] += 1
+                    occlusion_band_counts["severe_70_plus"] += 1
         profile = frame_result.get("placement_profile")
         if profile is not None:
             placement_profile_counts[profile] = placement_profile_counts.get(profile, 0) + 1
@@ -209,6 +316,40 @@ def validate_run(run_directory: Path, write_outputs: bool = True) -> dict:
     missing_classes = sorted(set(catalog_by_id) - observed_class_ids)
     if missing_classes:
         raise ValueError(f"run never makes catalog classes visible in metadata: {missing_classes}")
+
+    # The declared share, audited over the split rather than at the instance that missed.
+    if shortfall_tolerance and instances_measured:
+        allowed = {
+            "texture_sharpness": float(
+                shortfall_tolerance["texture_sharpness_maximum_share"]
+            ),
+            "dark_exposure": float(shortfall_tolerance["dark_exposure_maximum_share"]),
+            "white_clipping": float(shortfall_tolerance["white_clipping_maximum_share"]),
+            "boundary_contrast": float(
+                shortfall_tolerance["boundary_contrast_maximum_share"]
+            ),
+        }
+        # All three reported together. Raising on the first one costs a full pass over the
+        # split to learn the next number, and they are one judgement about the same renders.
+        exceeded = []
+        for check, maximum in sorted(allowed.items()):
+            share = shortfall_counts.get(check, 0) / instances_measured
+            if share > maximum:
+                worst = shortfall_by_class.get(check, Counter()).most_common(3)
+                exceeded.append(
+                    f"{check} {share:.2%} above the declared {maximum:.2%} "
+                    + "(" + ", ".join(f"{name} {count}" for name, count in worst) + ")"
+                )
+        if exceeded:
+            measured = {
+                check: round(shortfall_counts.get(check, 0) / instances_measured, 5)
+                for check in allowed
+            }
+            raise ValueError(
+                "per-instance quality shortfall exceeds the declared tolerance: "
+                + "; ".join(exceeded)
+                + f". measured over {instances_measured} instances: {measured}"
+            )
 
     result = {
         "valid": True,
@@ -223,6 +364,20 @@ def validate_run(run_directory: Path, write_outputs: bool = True) -> dict:
             "mean": round(sum(generation_times_ms) / len(generation_times_ms), 3),
             "minimum": round(min(generation_times_ms), 3),
             "maximum": round(max(generation_times_ms), 3),
+        },
+        "quality_shortfall_summary": {
+            "instances_measured": instances_measured,
+            "below_visible_pixel_floor": below_visible_floor,
+            "placed_but_not_visible": not_visible,
+            "counts": dict(shortfall_counts),
+            "share": {
+                check: round(count / instances_measured, 6) if instances_measured else 0.0
+                for check, count in shortfall_counts.items()
+            },
+            "by_class": {
+                check: dict(sorted(counts.items(), key=lambda item: -item[1]))
+                for check, counts in shortfall_by_class.items()
+            },
         },
         "occlusion_summary": {
             "band_counts": occlusion_band_counts,

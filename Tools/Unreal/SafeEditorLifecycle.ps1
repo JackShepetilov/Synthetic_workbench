@@ -64,11 +64,12 @@ function Assert-PreviousEditorClosed {
     if ($tail -match "Log file closed|LogExit: Exiting") {
         return
     }
-    if (($tail -match "GPU Crashed or D3D Device Removed") -and
-        ($tail -match "Engine exit requested")) {
+    # Exclusive openability of both files is the actual proof that no Editor process
+    # holds this project: a running Editor keeps its module DLL mapped and its log open.
+    function Test-EditorFilesReleased {
         foreach ($path in @($LogFile, $ModuleFile)) {
             if (-not (Test-Path -LiteralPath $path)) {
-                throw "Crash shutdown proof is missing required file: $path"
+                return $false
             }
             try {
                 $stream = [System.IO.File]::Open(
@@ -80,13 +81,31 @@ function Assert-PreviousEditorClosed {
                 $stream.Dispose()
             }
             catch {
-                throw "GPU crash was logged, but Editor file is still held; refusing another launch: $path"
+                return $false
             }
+        }
+        return $true
+    }
+
+    if (($tail -match "GPU Crashed or D3D Device Removed") -and
+        ($tail -match "Engine exit requested")) {
+        if (-not (Test-EditorFilesReleased)) {
+            throw "GPU crash was logged, but an Editor file is still held; refusing another launch"
         }
         Write-Output "EDITOR_CRASH_EXIT_CONFIRMED_BY_RELEASED_FILES"
         return
     }
-    throw "MCP is offline but the project log does not prove a completed shutdown; refusing to launch another Editor"
+
+    # A start that timed out is terminated by Start-Editor through the exact process
+    # handle it created, which leaves the log truncated mid-startup with no exit marker.
+    # That is a known, script-caused termination rather than an unexplained
+    # disappearance, and the file-release test proves it as well as it proves a crash
+    # exit. The marker names this case rather than claiming a user confirmed anything.
+    if (Test-EditorFilesReleased) {
+        Write-Output "EDITOR_INCOMPLETE_SHUTDOWN_CONFIRMED_BY_RELEASED_FILES"
+        return
+    }
+    throw "MCP is offline, the project log does not prove a completed shutdown, and Editor files are still held; refusing to launch another Editor"
 }
 
 
@@ -210,7 +229,18 @@ function Start-Editor {
 
     try {
         Wait-McpState $true
-        $startupLog = Get-Content -LiteralPath $LogFile -Raw
+        # The command line is written early, but the log is rotated at process start and
+        # MCP can answer before the new file is flushed. A single read raced that and
+        # killed a healthy Editor, so poll briefly for the marker instead.
+        $startupLog = ""
+        $flagDeadline = [DateTime]::UtcNow.AddSeconds(60)
+        while ([DateTime]::UtcNow -lt $flagDeadline) {
+            $startupLog = Get-Content -LiteralPath $LogFile -Raw -ErrorAction SilentlyContinue
+            if ($startupLog -match "LogInit: Command Line:.*-unattended") {
+                break
+            }
+            Start-Sleep -Seconds 2
+        }
         if ($startupLog -notmatch "LogInit: Command Line:.*-unattended") {
             throw "Editor reached MCP without proving the required -unattended flag"
         }

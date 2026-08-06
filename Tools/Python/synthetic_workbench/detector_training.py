@@ -18,6 +18,8 @@ from torchvision.models.detection import (
 )
 from torchvision.models.detection.faster_rcnn import FastRCNNPredictor
 
+from synthetic_workbench.class_ids import head_width
+from synthetic_workbench.sensor_noise import SensorNoise
 from synthetic_workbench.coco_detection_dataset import (
     CocoDetectionDataset,
     detection_collate,
@@ -135,9 +137,26 @@ def evaluate_model(
     class_names: dict[int, str],
     device: torch.device,
     score_threshold: float = 0.5,
+    scored_class_ids: set[int] | None = None,
+    unfiltered_sink: list[dict] | None = None,
 ) -> tuple[dict, list[dict]]:
+    """Evaluate, optionally scoring only a subset of the classes the model predicts.
+
+    A detector trained on twenty-one classes is evaluated against the frozen five-class real
+    manifest, which is the only way the number is comparable with Milestone 6: the images and
+    the ground truth stay untouched and the training distribution is the only thing that
+    changed. Predictions for the sixteen classes the manifest does not annotate are discarded
+    before scoring, because counting them as false positives would penalise the detector for
+    finding objects that are genuinely there and simply unlabelled.
+    """
     model.eval()
     predictions: list[dict] = []
+    # Kept alongside the scored ones so a discarded prediction can be examined later. A
+    # detector that names a real banana correctly, has that prediction discarded because the
+    # manifest does not annotate bananas, and is then charged a false positive for a weaker
+    # mustard box on the same object, is being penalised for knowing more classes than the
+    # ground truth - and that is only visible if the discarded predictions are kept.
+    unfiltered: list[dict] = unfiltered_sink if unfiltered_sink is not None else []
     ground_truth: list[dict] = []
     latency_ms_per_image: list[float] = []
     with torch.inference_mode():
@@ -152,12 +171,32 @@ def evaluate_model(
             elapsed_ms = (time.perf_counter() - started) * 1000.0
             latency_ms_per_image.extend([elapsed_ms / len(images)] * len(images))
             for output, target in zip(outputs, targets, strict=True):
+                boxes = output["boxes"].detach().cpu().tolist()
+                labels = output["labels"].detach().cpu().tolist()
+                scores = output["scores"].detach().cpu().tolist()
+                if scored_class_ids is not None:
+                    unfiltered.append(
+                        {
+                            "image_id": int(target["image_id"]),
+                            "boxes": list(boxes),
+                            "labels": list(labels),
+                            "scores": list(scores),
+                        }
+                    )
+                    kept = [
+                        index
+                        for index, label in enumerate(labels)
+                        if int(label) in scored_class_ids
+                    ]
+                    boxes = [boxes[index] for index in kept]
+                    labels = [labels[index] for index in kept]
+                    scores = [scores[index] for index in kept]
                 predictions.append(
                     {
                         "image_id": int(target["image_id"]),
-                        "boxes": output["boxes"].detach().cpu().tolist(),
-                        "labels": output["labels"].detach().cpu().tolist(),
-                        "scores": output["scores"].detach().cpu().tolist(),
+                        "boxes": boxes,
+                        "labels": labels,
+                        "scores": scores,
                     }
                 )
                 ground_truth.append(
@@ -281,13 +320,20 @@ def train_detector(
     seed: int,
     pretrained: bool,
     score_threshold: float,
+    sensor_noise_config: Path | None = None,
+    sensor_noise_scale: float = 1.0,
 ) -> dict:
     if epochs <= 0 or batch_size <= 0 or evaluation_batch_size <= 0:
         raise ValueError("epochs and batch sizes must be positive")
     output_directory.mkdir(parents=True, exist_ok=True)
     seed_everything(seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    train_dataset = CocoDetectionDataset(train_directory)
+    # Training only. Validation and test stay clean so checkpoint selection is measured
+    # against the same images every run of this milestone was measured against.
+    augmentation = None
+    if sensor_noise_config is not None:
+        augmentation = SensorNoise.from_config(sensor_noise_config, scale=sensor_noise_scale)
+    train_dataset = CocoDetectionDataset(train_directory, image_augmentation=augmentation)
     validation_dataset = CocoDetectionDataset(validation_directory)
     test_dataset = CocoDetectionDataset(test_directory)
     if not (
@@ -302,7 +348,8 @@ def train_detector(
         validation_dataset, evaluation_batch_size, False, workers, seed
     )
     test_loader = _loader(test_dataset, evaluation_batch_size, False, workers, seed)
-    model = build_model(num_classes=6, pretrained=pretrained).to(device)
+    num_classes = head_width(train_dataset.categories)
+    model = build_model(num_classes=num_classes, pretrained=pretrained).to(device)
     optimizer = torch.optim.SGD(
         [parameter for parameter in model.parameters() if parameter.requires_grad],
         lr=learning_rate,
@@ -347,7 +394,7 @@ def train_detector(
             torch.save(
                 {
                     "model_name": MODEL_NAME,
-                    "num_classes": 6,
+                    "num_classes": num_classes,
                     "class_names": train_dataset.categories,
                     "epoch": epoch,
                     "validation_metrics": compact_validation,
@@ -390,6 +437,15 @@ def train_detector(
     summary = {
         "model_name": MODEL_NAME,
         "pretrained_coco_weights": pretrained,
+        "sensor_noise_augmentation": (
+            None
+            if augmentation is None
+            else {
+                "config": str(sensor_noise_config),
+                "scale": sensor_noise_scale,
+                "applied_to": "train split only",
+            }
+        ),
         "device": str(device),
         "seed": seed,
         "epochs": epochs,
