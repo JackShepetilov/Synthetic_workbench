@@ -1058,3 +1058,51 @@ not established.
 correlation, not amplitude: a correlated noise field at the same per-pixel variance would test the
 hypothesis directly, and it is a change to one function. Reducing the amplitude instead would only
 scale a model that is the wrong shape.
+
+## E-022 — Per-class resting poses, declared before the result is read
+
+**Date:** 2026-08-06. Written while `detector_v7_poses` trains and before any of its numbers exist.
+
+**What changed, and only this.** The sampler drew from three orientations applied to every class
+alike. It now draws from each object's own stable resting poses, computed from its mesh, weighted
+by the energy needed to tip out of them. Same seeds, same composition, same lighting, same camera,
+same training recipe. Two defects found on the way are recorded in the commit and in D-072.
+
+**The geometry is confirmed against the real data, and the confirmation is not the source.** BOP's
+own ground truth, calibration scenes only, says the sugar box rests on ±X, the master chef can and
+the scissors on ±Z, the drill on +Y and −Z. All appear in the computed sets. That is a check: with
+one to three instances per class over six scenes it could not be a distribution, and fitting the
+generator to it would be fitting to the evaluation population.
+
+**Measured effect on the rendered distribution**, bounding-box aspect ratio, p90 over p10:
+
+| class | real | before | after |
+|---|---|---|---|
+| 037_scissors | 1.39 | 14.78 | **4.34** |
+| 052_extra_large_clamp | 1.39 | 7.25 | **2.36** |
+| 040_large_marker | 2.93 | 21.19 | **8.13** |
+| 051_large_clamp | 3.64 | 6.73 | **2.65** |
+
+Mean absolute log ratio of our spread to the real one, over sixteen classes: **0.924 to 0.584**.
+Scissors move from a median aspect of 1.07 to 2.25 against a real 2.12.
+
+**Predictions**, against the E-020 floor of 0.01 aggregate and 0.025 per class.
+
+1. 21-class mAP@0.5 rises by more than 0.01 from 0.760.
+2. The classes whose silhouette is orientation-dominated gain most: scissors, both clamps, the
+   marker. The mug is *not* predicted to recover — its aspect spread barely moved, 1.46 to 1.37,
+   because the mug was never the badly-posed class; it is a detection failure and this change does
+   not address detection.
+3. Box- and can-shaped classes, whose silhouette hardly depends on orientation, move within noise.
+
+**What would falsify the direction.** No gain above 0.01 in aggregate, with the orientation-
+dominated classes flat, would mean the aspect-ratio mismatch measured above is not what the
+detector was failing on, and the pose work is finished regardless of how much better the
+distributions now look.
+
+**A caveat recorded before the result, not after it.** The new distribution overshoots in the other
+direction for some classes. The real cracker box has a median aspect of 0.66 — it usually stands —
+while ours is now 1.57, lying flat, because the weighting prefers the most stable pose. Real scenes
+are arranged by people, who stand a cereal box up; a physical stability prior is not a model of
+that. If the aggregate improves but the box-like classes lose, this is the reason, and the fix is a
+weighting that admits deliberately-placed poses rather than a different stability threshold.
