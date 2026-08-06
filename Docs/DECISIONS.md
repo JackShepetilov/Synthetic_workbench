@@ -704,3 +704,47 @@ up. A stability prior prefers the flattest pose, so the cracker box now lies fla
 scenes show — real median aspect 0.66 against our 1.57. If the box-like classes lose accuracy, that
 is the reason, and the answer is a weighting that admits deliberate placement, not a different
 stability threshold.
+
+
+## D-073 — Objects are stacked geometrically, not dropped with physics
+
+**Status:** Accepted for this milestone; physics is the right answer and is deferred — 2026-08-06
+
+Real scenes stack. Measured on the real calibration population, **16.6% of objects have their
+bounding box more than half covered by another object's**, and 81% of real scissors sit inside a
+sugar box's box — they are lying on it. Ours had **2.1%**, because every placement profile spread
+objects sideways and a separation pass forbade any pair whose plan-view bounds intersect, which is
+exactly what resting on something is. The detector calls real scissors a sugar box 31 times in 75.
+
+**Dropping objects onto the table with rigid-body physics is the better solution and it is what the
+published generator for this dataset does.** BlenderProc4BOP, which produced the official synthetic
+training images for YCB-V, drops its objects. It would give contacts, piles and settled orientations
+for free, and would subsume both the stable-pose computation of D-072 and the separation pass.
+
+**Three reasons it is not done here, none of them a judgement that it is wrong.**
+
+*The capture runs in the editor, not in play mode.* The editor does not tick physics. Simulating
+would mean either moving the whole capture pipeline into PIE or stepping a physics scene by hand
+from inside a call that is itself running on the game thread. That is a change to how capture
+works, not a parameter.
+
+*The meshes carry no collision.* They were imported as static meshes with Nanite off and no
+collision primitives. A box would do for the boxes; the scissors, the clamps and the drill need
+convex decomposition, and without it they would settle wrongly — physics that lies is worse than
+geometry that admits it is an approximation.
+
+*Determinism is the project's contract.* Every audit and every dataset comparison in this
+repository rests on a frame reproducing byte-for-byte from its seed. Chaos does not guarantee that
+across editor sessions, and E-019 already measured a few pixels of inter-session drift without it.
+Adopting physics means either giving up that contract or baking simulation results into the
+configuration, which is separate infrastructure.
+
+**What was done instead.** A rider is seated directly on a base, chosen as the flattest broad
+object, up to two pairs per frame, with the pair exempted from the separation pass and re-seated
+after it. Plan-view overlap goes **2.1% to 9.0%** against the real 16.6% — a little over half the
+gap, with no simulation and no loss of determinism.
+
+**What it costs.** The heuristic picks one base and one rider by size; physics would produce piles,
+leaning, and contact shadows that no rule of this kind reproduces. The remaining 7.6 points of the
+overlap gap is the visible part of that, and the invisible part is that our stacks are always one
+small thing squarely on one large thing.
