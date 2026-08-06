@@ -1453,3 +1453,48 @@ class: scissors 29.8%, large clamp 16.8%, extra-large clamp 15.0%.
 would mean either that they cancel or that none of them addresses what is left — and with the
 architecture and the threshold both measured and closed, the honest conclusion would be that this
 renderer has reached what it can do on this benchmark.
+
+## E-025 outcome — augmentation buys recall, and one of the six changes never applied
+
+**Date:** 2026-08-06. `detector_v10_bundle`.
+
+| real, 21-class | v9 | v10 |
+|---|---|---|
+| mAP@0.5 | 0.7988 | 0.8059 |
+| precision | 0.7791 | 0.7480 |
+| recall | 0.6874 | **0.8120** |
+| true positives | 1495 | **1766** |
+| false negatives | 680 | **409** |
+
+**One of the six changes silently did not happen, and that is the finding to carry.** The nested
+crowding profile moved plan-view overlap from 2.1% to **2.4%** against a real 16.6%. Pass three of
+the placement forbids any pair whose plan-view bounds intersect — which is exactly what stacking
+is — so the profile crowded the objects and the separation pass pushed them straight back apart. It
+also explains the generation slowing from 145 to 377 ms per frame: the relaxation was doing 64
+rounds of undoing the change. **This should have been checked on the generated frames before
+training, not after.** Predictions 1 and 3 were written against a mechanism that was not present.
+
+**Prediction 1 is falsified.** mAP rose 0.0071, inside the 0.01 floor. It is nonetheless the
+highest this project has recorded.
+
+**Prediction 2 holds, emphatically.** Recall rose **0.125** and precision fell 0.031. Recall is now
+the best of any run including v5's 0.7687, and false negatives fell from 680 to 409. Five of the
+six changes add variety rather than negative examples, and the dominant failure was non-detection.
+
+**Prediction 4 half holds.** The extra-large clamp gains 0.130 with no per-class tuning, which is
+what scale jitter was for; the large clamp moves 0.013, inside noise.
+
+| gained | | lost | |
+|---|---|---|---|
+| 052_extra_large_clamp | +0.130 | 035_power_drill | −0.135 |
+| 040_large_marker | +0.069 | 025_mug | −0.115 |
+| 061_foam_brick | +0.063 | | |
+| 021_bleach_cleanser | +0.038 | | |
+
+**The drill and the mug are the two classes the pose work recovered, and they are the two that lose
+here.** Both are objects whose identity depends on a distinctive outline at a particular size; both
+scale jitter and colour jitter attack exactly that. With six changes at once this is not
+attributable, which is the price that was accepted going in.
+
+**Held-out synthetic accuracy rose slightly**, 0.9894 to 0.9907, so none of this is the model
+failing to fit its own data.

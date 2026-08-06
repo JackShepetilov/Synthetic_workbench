@@ -2051,6 +2051,10 @@ void ASWCaptureRig::ApplyFrameSample(const FSWFrameRandomizationSample& Sample)
 			float HeightCm = 0.0f;
 			float LateralJitter = 0.0f;
 			float DepthJitter = 0.0f;
+			// Index in Placed of the object this one rests on, or INDEX_NONE. A stacked
+			// pair is exempt from the intersection pass below: it overlaps in plan view on
+			// purpose, which is the whole point, and it is separated in Z instead.
+			int32 RestsOnRank = INDEX_NONE;
 		};
 
 		TArray<FM7PlacedObject> Placed;
@@ -2189,6 +2193,52 @@ void ASWCaptureRig::ApplyFrameSample(const FSWFrameRandomizationSample& Sample)
 			Entry.Actor->SetActorLocation(ObjectLocation, false, nullptr, ETeleportType::TeleportPhysics);
 		}
 
+		// Pass two and a half: put a small flat object on top of a large one.
+		//
+		// Real scenes stack. Measured on the real calibration population, 16.6% of objects
+		// have their box more than half covered by another object's box, against 2.1% of
+		// ours, and 81% of real scissors sit inside a sugar box's box - they are lying on
+		// it. The detector calls them a sugar box 31 times in 75, having never been shown
+		// one object resting on another.
+		//
+		// Crowding alone could not produce this and the reason is pass three: it forbids
+		// any pair whose plan-view bounds overlap, which is exactly what stacking is. A
+		// stacked pair is therefore recorded and skipped there rather than pushed apart.
+		if (Placed.Num() >= 2 && CrowdingProfile == 3)
+		{
+			FRandomStream StackStream(DeriveFrameSeed(Sample.FrameSeed, 7717));
+			// The base is the object with the widest plan-view footprint, the rider the one
+			// with the smallest, so the rider fits and the pair reads as a thing on a thing.
+			int32 BaseRank = INDEX_NONE, RiderRank = INDEX_NONE;
+			float WidestArea = -1.0f, NarrowestArea = TNumericLimits<float>::Max();
+			for (int32 Rank = 0; Rank < Placed.Num(); ++Rank)
+			{
+				FVector Origin, Extent;
+				Placed[Rank].Actor->GetActorBounds(false, Origin, Extent);
+				const float PlanArea = 4.0f * Extent.X * Extent.Y;
+				if (PlanArea > WidestArea) { WidestArea = PlanArea; BaseRank = Rank; }
+				if (PlanArea < NarrowestArea) { NarrowestArea = PlanArea; RiderRank = Rank; }
+			}
+			// Only if the rider actually fits on the base, with room to spare.
+			if (BaseRank != INDEX_NONE && RiderRank != INDEX_NONE && BaseRank != RiderRank
+				&& NarrowestArea * 2.0f < WidestArea)
+			{
+				FVector BaseOrigin, BaseExtent, RiderOrigin, RiderExtent;
+				Placed[BaseRank].Actor->GetActorBounds(false, BaseOrigin, BaseExtent);
+				Placed[RiderRank].Actor->GetActorBounds(false, RiderOrigin, RiderExtent);
+				const float FreeX = FMath::Max(0.0f, BaseExtent.X - RiderExtent.X);
+				const float FreeY = FMath::Max(0.0f, BaseExtent.Y - RiderExtent.Y);
+				const FVector RiderLocation = Placed[RiderRank].Actor->GetActorLocation();
+				const FVector Target(
+					BaseOrigin.X + StackStream.FRandRange(-FreeX, FreeX),
+					BaseOrigin.Y + StackStream.FRandRange(-FreeY, FreeY),
+					RiderLocation.Z + (BaseOrigin.Z + BaseExtent.Z) - (RiderOrigin.Z - RiderExtent.Z));
+				Placed[RiderRank].Actor->SetActorLocation(
+					Target, false, nullptr, ETeleportType::TeleportPhysics);
+				Placed[RiderRank].RestsOnRank = BaseRank;
+			}
+		}
+
 		// Pass three: objects may not intersect.
 		//
 		// Nothing previously enforced this, and squeezing lateral spacing to raise the
@@ -2215,6 +2265,10 @@ void ASWCaptureRig::ApplyFrameSample(const FSWFrameRandomizationSample& Sample)
 				{
 					for (int32 Second = First + 1; Second < Placed.Num(); ++Second)
 					{
+						if (Placed[First].RestsOnRank == Second || Placed[Second].RestsOnRank == First)
+						{
+							continue;  // stacked on purpose; separated in Z, not in plan
+						}
 						FVector FirstOrigin, FirstExtent, SecondOrigin, SecondExtent;
 						Placed[First].Actor->GetActorBounds(false, FirstOrigin, FirstExtent);
 						Placed[Second].Actor->GetActorBounds(false, SecondOrigin, SecondExtent);
@@ -2270,6 +2324,32 @@ void ASWCaptureRig::ApplyFrameSample(const FSWFrameRandomizationSample& Sample)
 					break;
 				}
 			}
+		}
+
+		// Pass four: put the riders back on their bases.
+		//
+		// Pass three moves objects in plan view to resolve intersections, and it can move a
+		// base out from under whatever is standing on it. Re-seating afterwards is cheaper
+		// and more reliable than trying to keep the pair rigid through the relaxation.
+		for (int32 Rank = 0; Rank < Placed.Num(); ++Rank)
+		{
+			const int32 BaseRank = Placed[Rank].RestsOnRank;
+			if (BaseRank == INDEX_NONE || !Placed.IsValidIndex(BaseRank))
+			{
+				continue;
+			}
+			FVector BaseOrigin, BaseExtent, RiderOrigin, RiderExtent;
+			Placed[BaseRank].Actor->GetActorBounds(false, BaseOrigin, BaseExtent);
+			Placed[Rank].Actor->GetActorBounds(false, RiderOrigin, RiderExtent);
+			const FVector RiderLocation = Placed[Rank].Actor->GetActorLocation();
+			const float FreeX = FMath::Max(0.0f, BaseExtent.X - RiderExtent.X);
+			const float FreeY = FMath::Max(0.0f, BaseExtent.Y - RiderExtent.Y);
+			const FVector Target(
+				FMath::Clamp(RiderLocation.X, BaseOrigin.X - FreeX, BaseOrigin.X + FreeX),
+				FMath::Clamp(RiderLocation.Y, BaseOrigin.Y - FreeY, BaseOrigin.Y + FreeY),
+				RiderLocation.Z + (BaseOrigin.Z + BaseExtent.Z) - (RiderOrigin.Z - RiderExtent.Z));
+			Placed[Rank].Actor->SetActorLocation(
+				Target, false, nullptr, ETeleportType::TeleportPhysics);
 		}
 
 		// A placement-time occlusion repair pass was attempted here and removed.
