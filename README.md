@@ -148,3 +148,14 @@ Generated products live under `Saved/SyntheticWorkbench/` and are not tracked.
 
 The figures above are built by `Tools/Python/make_showcase_figures.py` from the frozen evaluation
 artefacts, so every frame identifier in a caption can be opened and checked.
+
+---
+
+## Licence
+
+Code, tooling and documentation: MIT, see `LICENSE`.
+
+The YCB object models and textures in `Data/` and `Content/SyntheticWorkbench/YCB/` are not
+mine. They are the Yale-CMU-Berkeley Object and Model Set under CC BY 4.0, and `NOTICE`
+carries the attribution they require. The real evaluation photographs are from the BOP
+YCB-V test split and are not redistributed here at all.

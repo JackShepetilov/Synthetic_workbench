@@ -1,0 +1,61 @@
+# Third-party content in this repository
+
+The MIT licence in `LICENSE` covers the code, tooling, configuration and documentation
+written for this project. It does not cover the object models and textures that ship with
+it, which belong to other people and carry their own terms. Those are listed here.
+
+## Yale-CMU-Berkeley (YCB) Object and Model Set
+
+**Licence: Creative Commons Attribution 4.0 International (CC BY 4.0).**
+<https://creativecommons.org/licenses/by/4.0/>
+
+Attribution, as the registry asks for it:
+
+> Yale-CMU-Berkeley (YCB) Object and Model Set was accessed on 2026-08-06 from
+> <https://registry.opendata.aws/ycb-benchmarks>.
+
+Please also cite the paper the set was published with:
+
+> B. Calli, A. Walsman, A. Singh, S. Srinivasa, P. Abbeel and A. M. Dollar,
+> "Benchmarking in Manipulation Research: Using the Yale-CMU-Berkeley Object and Model Set,"
+> *IEEE Robotics & Automation Magazine*, vol. 22, no. 3, pp. 36–52, 2015.
+
+What in this repository derives from it:
+
+| path | what it is |
+|---|---|
+| `Data/Source/YCB/` | the `google_16k` archives as downloaded, unmodified |
+| `Data/Normalized/YCB/` | the same meshes converted to centimetre-correct FBX by `Tools/Blender/normalize_ycb.py` |
+| `Content/SyntheticWorkbench/YCB/` | those FBX files and their textures imported into Unreal |
+
+The normalization changes units, pivot and file format. It does not change the geometry or
+the texture content. Under CC BY 4.0 these are adaptations and are redistributed here under
+the same attribution requirement; if you redistribute them further, carry this notice with
+them.
+
+## BOP / YCB-Video evaluation images
+
+The real photographs this project is evaluated against come from the BOP benchmark's YCB-V
+test split. **They are not in this repository** — they are downloaded separately into the
+git-ignored `Saved/` tree, and only the frame identifiers and derived annotations appear in
+the tracked manifests under `Saved/SyntheticWorkbench/M7/real_split/`, which are likewise
+not tracked. Consult the BOP project for their terms before redistributing the images.
+
+<https://bop.felk.cvut.cz/datasets/>
+
+> Y. Xiang, T. Schmidt, V. Narayanan and D. Fox,
+> "PoseCNN: A Convolutional Neural Network for 6D Object Pose Estimation in Cluttered Scenes,"
+> *Robotics: Science and Systems (RSS)*, 2018.
+
+## Unreal Engine
+
+This is an Unreal Engine 5.8 project. The engine itself is not included and is governed by
+the Unreal Engine End User Licence Agreement, which you accept from Epic Games separately.
+Nothing here grants any right to the engine.
+
+## torchvision detection weights
+
+The detector is initialised from torchvision's COCO-pretrained
+`fasterrcnn_mobilenet_v3_large_320_fpn` weights, downloaded at training time and not
+redistributed here. torchvision is BSD-3-Clause; the weights derive from COCO, whose
+annotations are CC BY 4.0.

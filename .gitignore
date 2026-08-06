@@ -48,3 +48,9 @@ wandb/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Personal notes and agent/service files, deliberately not published.
+AGENTS.md
+Docs/THEORY_AND_INTERVIEW_RU.pdf
+Docs/THEORY_AND_INTERVIEW_RU.tex
+scratchpad/
