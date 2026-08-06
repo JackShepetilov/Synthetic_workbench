@@ -277,3 +277,109 @@ Photometric randomization v4 is not uniformly useful. It improves soup-can and c
 ### Exercise
 
 Design—but do not yet implement—a deterministic object-count schedule for 1,000 training frames covering 0–5 targets. Specify the percentage for each count, how empty frames contribute no COCO annotations, how class exposure stays balanced, and which metrics you would report by target count. Keep the schedule independent from the renderer randomization stream.
+
+## 2026-08-02 — Diagnosing a rejected result instead of retrying it
+
+### Three files/functions to understand
+
+1. `evaluation_slices.py::analyze_detections` performs one matching pass and every slice
+   is derived from it, so the taxonomy, the confusion matrix, the band recalls and the
+   aggregate metric cannot disagree with each other by construction.
+2. `real_diagnostics.py::build_overlay_groups` selects example frames by an explicit
+   named rule and stores TP/FP/FN beside each one; `frame_quality_census` publishes the
+   whole-benchmark distribution so no folder can imply a success rate.
+3. `dataset_spec.py::evaluate_acceptance_gate` applies a gate that lives in configuration
+   and was written before training, and refuses a diagnosis computed on any population
+   other than the one the gate names.
+
+### Central invariant
+
+A result may only be graded against criteria that existed before it did, and a rejection
+may only be acted on after being reproduced from the frozen artefacts. Diagnostic
+products never modify source products: the manifest, the predictions, and the checkpoints
+are read-only inputs to every tool added here.
+
+### Configuration entry point
+
+`Config/SyntheticWorkbench/dataset_spec_m7.json` owns the target-count quota, the
+target-empty fraction, distractor requirements, occlusion band quotas, class exposure,
+and the acceptance gate. `Config/SyntheticWorkbench/real_split_m7.json` owns the scene
+assignment for the calibration and sealed real populations. Both are validated by code
+rather than trusted.
+
+### Failure mode: a metric can be right and still be the wrong question
+
+Every number M6 reported was correct. mAP@0.5 `0.528`, precision `0.279`, recall `0.583`
+all reproduce exactly. What they could not say is *why*, and one of them actively
+misleads: on the calibration half the same rejected checkpoint scores mAP `0.657`, above
+the bar later declared for M7. Only the slices show that 78% of its false positives
+overlap nothing annotated, that precision climbs from 0.18 to 0.57 purely with the number
+of true targets present, and that 18 of 825 target-bearing frames are clean. The training
+distribution contained no non-target object and never varied cardinality; the detector
+learned exactly that, and no amount of tuning on the model would have found it.
+
+A second, quieter version of the same failure appeared inside the new tooling: recall by
+visibility looked *better* under occlusion until the band was broken down by class and
+turned out to be 38/39 cracker box. A slice that is not conditioned on the confounder is
+just another aggregate.
+
+### Exercise
+
+Take `Saved/SyntheticWorkbench/M6/diagnosis/narrow_control_v4/per_frame.json` and, without
+retraining, sweep the score threshold from 0.30 to 0.90. For each threshold plot precision,
+recall, and false detections per target-empty frame. Predict first, in writing, whether any
+threshold satisfies the M7 gate criteria for precision and target-empty behaviour
+simultaneously; then verify. Explain what the answer implies about whether the M6 failure
+is a calibration problem or a data problem — and note that this sweep must be run on the
+calibration population only, because using the sealed population for it would burn the one
+untouched measurement M7 has left.
+
+## 2026-08-05 — A dead class can hide behind a respectable average precision
+
+### Three files/functions to understand
+
+- `Content/SyntheticWorkbench/Materials/YCBObjects/MI_YCB_061_FoamBrick` — the material
+  instance that carried a `Desaturation = 1.0` override no decision record proposed.
+- `Tools/Python/synthetic_workbench/detection_metrics.py` — where `ap50` and
+  `recall_at_score_threshold` are computed side by side, and where reading one without the
+  other goes wrong.
+- `Tools/Python/synthetic_workbench/chunked_generation.py` — the plan and merge that turn
+  Editor-sized chunks back into a split, and the refusal that stops a re-run emptying it.
+
+### Central invariant
+
+An average precision is computed over the whole score-ordered list of detections. A class
+whose every detection sits below the operating threshold still has an AP, and it can be a
+respectable one, because AP asks how well the detections are *ordered* and not whether any
+of them would ever be emitted. `recall_at_score_threshold` asks the second question. When
+the two disagree — AP 0.403 with a recall of 0.000 — the class is not underperforming, it
+is dead, and comparing its AP against another run's AP compares two orderings of nothing.
+
+### Failure mode: an appearance hypothesis for a defect that was not in the appearance model
+
+The foam brick's AP fell from 0.403 to 0.012 between two runs, and the explanation on
+record was the exposure correction made in the same step: dimming a dark, flat scan takes
+the contrast it has. The reasoning was plausible, the class was genuinely the flattest scan
+in the set, and the next experiment had already been specified — put object exposure back
+to 1.1–1.2 of real and measure this one class.
+
+Three measurements over frozen artefacts, none of them needing the engine, ended it. The
+brick was localised in 71 of 75 real frames and correctly labelled in none, so detection
+was not failing. Its rendered luminance was 34.7 against a real 29.1, so it was not too
+dark. Its rendered chroma was 0.013 against 0.768 in its own source texture, a ratio of
+0.02 where every other class of twenty-one lies between 0.63 and 1.39 — it was rendering
+grey. The cause was one material parameter, written the morning of the previous run, and
+the run before that had scored the class at AP 0.785 with a recall of 0.600.
+
+The general shape is worth keeping: **an explanation that fits the direction of a change is
+not evidence about its cause**, and the cheapest test of an appearance hypothesis is to
+measure the appearance rather than to re-render under a different one. A per-class audit of
+rendered pixels against the source texture costs one pass over data that already exists.
+
+### Exercise
+
+Take any two consecutive detector runs in `Saved/SyntheticWorkbench/M7/` and, for every
+class, print `ap50` beside `recall_at_score_threshold` for both. Predict in writing which
+classes will show a large AP difference with recall at or near zero on both sides — that is,
+which apparent regressions are movements of a dead class — before you look. Then check
+whether the conclusions recorded in `EXPERIMENTS.md` for those runs depend on any of them.

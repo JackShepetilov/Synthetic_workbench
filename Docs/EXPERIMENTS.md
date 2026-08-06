@@ -347,3 +347,578 @@ The user composed a manual frame with five active registry entries but no visibl
 - Domain deltas: mAP `-0.004978`, precision `-0.013613`, recall `+0.004005`. Per-class AP deltas: cracker `+0.025611`, sugar `-0.110452`, soup `+0.094506`, mustard `-0.002078`, drill `-0.032478`.
 - Visual inspection confirms the measured domain gap: real mugs/cans/tools receive confident wrong YCB labels, especially under clutter, noise, and overexposure. The comparison plot correctly reflects mixed per-class effects.
 - CUDA warns that ROI Align backward has no deterministic implementation in this build. Seed, data order, initialization, and budget are controlled, but training is not claimed byte-deterministic.
+
+## E-013 — Independent reproduction of the M6 rejection, failure attribution, and the M7 gate
+
+**Date:** 2026-08-02
+**Status:** Completed; no Unreal session used
+
+### Independent reproduction (prerequisite, not a formality)
+
+A throwaway script re-implemented IoU, greedy score-ordered matching, and all-points
+interpolated AP without importing `detection_metrics`, then recomputed everything from
+`real_bop19/manifest.json` and the stored `real_predictions.json`.
+
+- Narrow: mAP@0.5 `0.528276`, precision `0.279233`, recall `0.583445`, 874 TP / 2,256 FP / 624 FN. All five per-class AP values match to six decimals.
+- Domain v4: mAP@0.5 `0.523298`, precision `0.265620`, recall `0.587450`, 880 TP / 2,433 FP / 618 FN. All five per-class AP values match.
+- Overlay audit: the `representative` group's 24 frames give 1 clean / 14 mixed / 9 failed and aggregate `22 TP / 62 FP / 18 FN` over 40 ground-truth objects and 84 predictions. Its recorded selection rule is `uniform_manifest_index`.
+- The two user-inspected frames reproduce exactly: `scene_000051_frame_001528` is `1 TP / 4 FP / 1 FN`, `scene_000058_frame_000603` is `0 TP / 4 FP / 1 FN`, and `scene_000050_frame_001263` is `3 TP / 2 FP / 1 FN`.
+- Target-empty behaviour reproduces: 75/75 frames emit a detection, 252 false detections, 3.36 per empty image.
+- Training distribution reproduces: 2,862 / 114 / 24 annotations in the low / medium / hard occlusion bands, exactly 95.4% low, all 1,000 train frames carry exactly three targets, zero target-empty frames, and per-class support is exactly 600 each.
+
+Every claim in the handoff rejection is therefore established, not assumed.
+
+### New attribution obtained from the diagnostic slices
+
+- False-positive cause, narrow: `background` 1,752, `wrong_class` 254, `fragment` 223, `duplicate` 27. Background is 77.7% — the detector fires on objects it was never shown and never taught to reject.
+- Precision by ground-truth target count, narrow: 0 targets `0.0000` (252 FP over 75 frames), 1 target `0.1823`, 2 targets `0.2269`, 3 targets `0.5042`, 4+ targets `0.5672`. Predictions per image stay near three regardless of content. This is the cardinality prior, measured rather than asserted.
+- Frame-quality census, narrow: of 825 target-bearing frames only **18** are fully clean; 585 are mixed and 222 contain no true positive. Domain v4 is worse at **1** clean frame.
+- Recall by annotated visibility is confounded by class and was corrected: the 25–50% band reads recall `0.9744` only because 38 of its 39 instances are cracker box; the 0–25% band is 21 tomato soup cans from one scene. Per-class breakdown is now part of the band result.
+
+### Real benchmark split
+
+`Config/SyntheticWorkbench/real_split_m7.json` splits the frozen 900 images by scene into
+413 calibration and 487 sealed images. Both cover all five classes and contain
+target-empty frames; the union reproduces the source manifest exactly; image identifiers
+are disjoint. Calibration manifest SHA-256 `072D1FA29EBFF6D2EF2B7ACFF0C325DE1A448AF4CCE6C50308030AD44237C853`,
+sealed SHA-256 `0C3D40205203069FC6B917FC0863EDE9C2374BA49D9BB019C9CD0667EE4A513C`,
+plan SHA-256 `56D9B7AA298C5EE5F1655D6062C9D33DD066B31AB7E39BAA920742118506D2F4`.
+
+Scene 48 is the declared exception, split into contiguous halves by frame id because it
+holds all 75 target-empty frames and both populations must be able to measure them.
+
+### The gate was validated by rejecting a known-bad model
+
+On the calibration population the narrow checkpoint scores mAP@0.5 `0.657241`, precision
+`0.333108`, recall `0.599028`, worst-class AP `0.209268`, 3.4474 false detections per
+target-empty frame, clean-frame rate `0.008`, and background share `0.698075`.
+
+The pre-declared gate fails five of seven criteria and the CLI exits non-zero. **mAP and
+recall pass.** The one number a portfolio would normally quote is the number that would
+have admitted a model already known to be unusable — and it is 0.13 higher on the
+calibration half than on the full set purely because of population composition.
+
+The dataset audit was validated the same way: the M6 training split fails against
+`dataset_spec_m7.json` on fourteen named counts covering all six target-count quotas,
+three occlusion bands, and all five classes.
+
+### Evidence
+
+- `Saved/SyntheticWorkbench/M6/diagnosis/narrow_control_v4` and `.../domain_randomized_v4` — full diagnosis, per-frame table, and five honestly named overlay groups (60 and 49 overlays rendered).
+- `Saved/SyntheticWorkbench/M7/real_split` — both frozen sub-manifests and the plan.
+- `Saved/SyntheticWorkbench/M7/diagnosis/narrow_control_v4_calibration` — calibration diagnosis and `gate.json`.
+- `Docs/M7_SPECIFICATION.md` — the specification and gate, written before any M7 generation.
+- 81 external Python regression tests pass; all new modules byte-compile; `git diff --check` is clean.
+
+### Not done, and why
+
+No Unreal work was attempted. The M7 scene sampler, distractor placement, and generation
+all require the Editor, which is closed and whose MCP endpoint is offline. The handoff
+explicitly requires turning the findings into tests and a specification first; that is
+what this experiment covers.
+
+## E-014 — Where the false positives land, and how poses were sampled
+
+**Date:** 2026-08-02
+**Status:** Completed; no Unreal session used
+
+### Question
+
+E-013 established that 1,752 of 2,256 narrow false positives are `background` — they
+overlap nothing annotated. But the frozen manifest annotates five of the twenty-one
+YCB-V objects, so "background" cannot distinguish a detection on an empty table from a
+detection on a real pitcher that was never labelled. That distinction decides whether the
+fix is more classes, unlabelled hard negatives, or more background variety.
+
+BOP ships ground truth for all twenty-one objects in these scenes. `false_positive_provenance.py`
+reads it and separates the two.
+
+### Result
+
+| Where the false positive lands | Narrow | Domain v4 |
+|---|---:|---:|
+| On a real but **unlabelled** YCB object | 1,337 (59.3%) | 1,415 (58.2%) |
+| On nothing annotated at all | 638 (28.3%) | 747 (30.7%) |
+| On one of the five registered objects (duplicate / fragment / wrong class) | 281 (12.5%) | 271 (11.1%) |
+
+The confusions are shape-plausible rather than random, which is the strongest evidence
+that the detector is a competent shape generalizer with no permitted way to abstain:
+
+| Real object | Predicted as | Narrow count |
+|---|---|---:|
+| `019_pitcher_base` | 003_cracker_box | 223 |
+| `007_tuna_fish_can` | 005_tomato_soup_can | 221 |
+| `021_bleach_cleanser` | 006_mustard_bottle | 182 |
+| `002_master_chef_can` | 005_tomato_soup_can | 135 |
+| `052_extra_large_clamp` | 035_power_drill | 75 |
+| `011_banana` | 035_power_drill | 45 |
+
+The four objects attracting the most false detections are `002_master_chef_can` (254),
+`007_tuna_fish_can` (232), `019_pitcher_base` (229) and `021_bleach_cleanser` (226).
+
+### Pose sampling
+
+Source inspection of `SWCaptureRig.cpp` shows the sampler writes
+
+```
+Sample.ObjectRotation = FRotator(BaseObjectRotation.Pitch,
+                                 Stream.FRandRange(YawMin, YawMax),
+                                 BaseObjectRotation.Roll);
+```
+
+Only yaw varies. Pitch and roll are frozen at the level's base value, so across all
+1,000 training frames every object is rendered in a single resting orientation and merely
+spun about the vertical axis. This is a direct, unglamorous explanation for real power
+drill AP `0.131918` and recall `0.2215`: in real YCB-V the drill stands, lies on its side,
+and points at the camera.
+
+### Real-benchmark structure measured for the M7 design
+
+| Protocol | Objects per frame | Mean | Frames with zero |
+|---|---|---:|---:|
+| Five-class (frozen manifest) | 0–4 | 1.66 | 75 (8.3%) |
+| All twenty-one objects | 3–6 | 4.58 | **0** |
+
+Scene 48 carries exactly five objects in every frame, none of them registered. Under a
+21-class protocol the benchmark therefore contains no target-empty frame at all, which is
+why the five-class protocol has to remain the gating one.
+
+Per-object coverage across the frozen split shows that a full 21-class evaluation is
+structurally impossible: five objects appear in exactly one scene of the twelve, so a
+scene-disjoint split can never place them in both populations. Eight of twenty-one are
+absent from one population — pudding box, gelatin box, potted meat can, bowl and wood
+block have no calibration support; banana, scissors and foam brick have no sealed support.
+
+### Consequence
+
+The measurement reorders the M7 priorities. Registering all twenty-one objects as classes
+addresses 59.3% of the false positives directly; scene-size variety addresses the
+cardinality prior; pose variety addresses the recall failures; further photometric
+randomization addresses nothing, since `domain_randomized_v4` already varied white
+balance, saturation, contrast, gamma, fill colour and table roughness for a measured
+mAP change of `-0.004978`.
+
+### Evidence
+
+- `Saved/SyntheticWorkbench/M6/diagnosis/narrow_control_v4/false_positive_provenance.json`
+- `Saved/SyntheticWorkbench/M6/diagnosis/domain_randomized_v4/false_positive_provenance.json`
+- `Config/SyntheticWorkbench/ycbv_object_catalog.json` — the 21-object catalog; its five
+  pre-M7 assignments cross-check against `real_evaluation_m6.json`.
+- Nine regression tests cover the provenance module, including that a detection on an
+  unlabelled object is not reported as background and that a detection on empty space is.
+
+## E-015 — M7 scene composition, placement tuning, and a repair pass that never ran
+
+**Date:** 2026-08-03
+**Status:** Composition accepted; occlusion quotas met except one instance; traced repair rejected
+
+### Composition: two implementations agree
+
+`composition_plan.py` is a readable Python reference for the declared `(total, primary)`
+pattern and the class assignment; `SWCaptureRig.cpp` implements the same thing in the
+generator. Across **twenty pilot runs** the realized composition matched the reference
+frame for frame, class for class, with zero mismatches. 60 frames produce exactly 279
+instances, three full periods of 93.
+
+Balance is exact rather than statistical because classes are issued from one continuous
+cyclic walk, and random access survives because the walk position is computed in closed
+form from the periodic pattern: `cursor(i) = (i / period) * per_period + prefix[i % period]`.
+Over 3,000 train frames each primary class receives exactly 990 instances and secondary
+classes differ by at most one.
+
+### Placement: what actually moved the numbers
+
+| Change | 0–10% ≤0.60 | 10–35% ≥0.20 | 35–70% ≥0.08 | >70% =0 |
+|---|---:|---:|---:|---:|
+| single row, as in M6 | 0.466 | 0.194 | 0.183 | 0.158 |
+| deeper rows | 0.509 | 0.172 | 0.186 | 0.133 |
+| **grid ordered by measured height** | 0.599 | 0.233 | 0.129 | 0.039 |
+| staggered rows | 0.624 | 0.237 | 0.108 | 0.032 |
+| raised camera | 0.717 | 0.161 | 0.090 | 0.032 |
+| **tighter lateral spacing 11/8/5.5 cm** | **0.430** | **0.330** | **0.237** | **0.004** |
+
+Two findings drove this. A single row does not scale: M6's per-rank depth offset reached
+66 cm at seven objects and pushed an object behind a camera standing 62–78 cm away, which
+produced `Amodal silhouette is black for instance 4`. And spacing cannot fix burial at
+this camera elevation — about 20 degrees, at which a 21 cm object occludes roughly 58 cm
+behind it while the depth budget that keeps a scene in frame is 28 cm. Ordering objects
+by their measured post-rotation height, shortest to the front row, is what removed most
+total occlusions; row stagger was measured and rejected because it traded 0.7 points of
+severe occlusion for breaking the 0–10% ceiling.
+
+### The traced repair pass: rejected
+
+A placement-time repair was built to guarantee the severe band. First it predicted
+occlusion from projected bounding boxes. That could not converge: a box is not a
+silhouette, its error is roughly ±0.1, and the corridor between the 0.60 low-band ceiling
+and the 0.70 occlusion ceiling is also 0.1. Tuning the threshold oscillated across four
+attempts — 0.55, 0.78, 0.74 — fixing one wall while breaking the other.
+
+It was then rebuilt on ray casts against the mesh triangles, which is the same definition
+the capture uses. A probe confirmed the approach was sound in principle: a complex trace
+returned `face_index 5900` of the 16,384-triangle cracker box, so per-triangle collision
+is genuinely available.
+
+**The rebuilt pass never executed.** Diagnostic logging showed `amodal_samples = 0` for
+every object in every frame: no ray ever hit its target. A direct trace from the camera to
+an object's bounds centre, with no screen mathematics involved, also missed, through both
+`ActorLineTraceSingle` and `UWorld::LineTraceSingleByChannel`. Flushing deferred component
+transform updates did not change it. The same query issued from editor Python succeeds.
+
+This matters beyond the bug: **the band improvements had been attributed to the repair and
+were actually produced by the lateral spacing change.** The numbers were real and the
+explanation was wrong. Only the log caught it — the metrics themselves looked like
+success. The pass was removed rather than left disabled, because dead code that looks
+functional is what made the wrong change look effective. Removing it reproduced the
+distribution bit for bit and cut generation from 174.7 to 113.78 ms per frame.
+
+### Accepted state
+
+- Occlusion bands: 0.430 / 0.330 / 0.237, all inside quota with margin.
+- One instance of 279 (0.36%) exceeds the 70% ceiling at 0.7754 and is **not** resolved.
+- Absolute visibility floor passes at 240 pixels; the relative floor fails on that same
+  instance, which is the same constraint stated twice rather than a second defect.
+- Generation cost 113.78 ms per frame; 4,200 frames is about eight minutes.
+- Editor shutdown crashes in `UnrealEditor-StaticMeshEditor.dll` with an access violation
+  after the save is confirmed. Not project code; likely related to changing Nanite
+  settings through the mesh editor subsystem. No data loss observed.
+
+### Not done
+
+The remaining instance needs either a working placement-time measurement or an explicit,
+recorded decision to accept a small severe share. The quota in
+`dataset_spec_m7.json` is deliberately left at zero so the failure stays visible.
+
+## E-016 — M7 backdrop photograph batch
+
+**Date:** 2026-08-03
+**Status:** Completed; no Unreal session used
+
+Generated the twenty ordinary-interior backdrop photographs specified by the then-current
+earlier version of `Data/Source/Textures/Backdrops/BRIEF.md`, with one built-in
+image-generation call per scene. Every accepted image was visually checked for people,
+the twenty-one forbidden YCB-V object classes, text overlays, logos, watermarks, and
+room-scale framing. The brief was later revised to preserve these twenty and request a
+separate foreground-free batch; see E-017.
+
+The generator returned exact 4:3, 24-bit RGB sources at 1448×1086. The accepted sources
+were resampled once with high-quality bicubic filtering to the required 1536×1152 and
+written as `backdrop_01.png` through `backdrop_20.png`. Read-back validation confirms all
+twenty files are 1536×1152 `Format24bppRgb` PNGs with no alpha channel.
+
+Two scene-12 generations were rejected because their pinned papers contained visible
+generated writing. A targeted edit blanked every paper, binder label, and book surface
+without changing the room, framing, or lighting; only that corrected result was promoted.
+The first local resize invocation also failed before creating any destination file because
+the Windows bitmap constructor received the pixel-format argument incorrectly. The
+corrected constructor completed all twenty outputs, after which the full batch passed
+read-back validation.
+
+Accepted local evidence:
+`Data/Source/Textures/Backdrops/backdrop_01.png` through
+`Data/Source/Textures/Backdrops/backdrop_20.png`.
+
+## E-017 — Foreground-free M7 backdrop extension
+
+**Date:** 2026-08-04
+**Status:** Completed; no Unreal session used
+
+Re-read the revised `Data/Source/Textures/Backdrops/BRIEF.md` and generated the eight new
+straight-on wall photographs it requests. Existing `backdrop_01.png` through
+`backdrop_20.png` were not regenerated or rewritten; their SHA-256 hashes were captured
+before the operation and matched afterwards.
+
+The accepted `backdrop_21.png` through `backdrop_28.png` contain no desk, table, counter,
+worktop, bench, or floor. The wall, shelving, cabinetry, pinboard, blinds, or roller
+shutter continues to the bottom edge in every frame. Each image was also checked for
+people, the twenty-one forbidden YCB-V classes, text, logos, watermarks, and wall-scale
+framing.
+
+The first versions of scenes 21 and 25 were rejected because binder and instrument panels
+contained generated pseudo-writing. Targeted edits blanked those labels while preserving
+composition, lighting, and the foreground-free lower edge; only the corrected results were
+promoted. The built-in generator returned exact 4:3, 24-bit RGB sources at 1448×1086.
+They were resampled once with high-quality bicubic filtering, and read-back validation
+confirms all eight deliverables are 1536×1152 `Format24bppRgb` PNGs with no alpha.
+
+Accepted local evidence:
+`Data/Source/Textures/Backdrops/backdrop_21.png` through
+`Data/Source/Textures/Backdrops/backdrop_28.png`.
+
+## Remaining measured gaps after the M7 corrections — 2026-08-05
+
+Recorded after D-062, D-063 and D-064, measured on a 40-frame probe against the real
+calibration split. These are what is still different, in the order the numbers say matters.
+
+| quantity | real | ours | note |
+|---|---|---|---|
+| object area, five scored classes | 17,386 px | 16,399 px | 0.94 after D-064; was 0.34 |
+| frame luminance p10 / p50 / p90 | 7.0 / 61.2 / 197.3 | 6.4 / 73.0 / 205.4 | after D-063 |
+| frame saturation | 0.516 | 0.344 | **not addressed** |
+| object luminance ratio, median over 14 classes | 1.00 | 0.97 | after D-062 |
+| interior detail after removing brightness, median | 1.00 | 0.51 | scan-limited, see D-061 |
+| tabletop dark / light square | 64.4 / 219.6 | 68.6 / 208.2 | after D-063 |
+| background band, share below 40 | 52.8% | 44.1% | after D-063 |
+
+**Saturation is the largest untouched one.** Our frames are two thirds as saturated as the real
+photographs. It was found late, it needs a scene-wide change and therefore a fourth full
+regeneration, and unlike object scale there is no argument from first principles that it costs
+a detector anything. It is left measured and open rather than guessed at.
+
+**The detail deficit is not fixable from here.** After dividing out brightness our objects carry
+about half the real high-frequency content, and for the two worst - the foam brick and the
+pitcher base - it is a tenth. The YCB scans of those objects measure 1 and 10 in Laplacian
+variance across the unwrap against 93 for the cracker box; the detail is not in the source.
+Sensor noise was the expected remedy and was withdrawn on measurement: on flat tiles the real
+images are *cleaner* than ours, 0.08 grey levels against 0.63.
+
+## E-015 — The 21-class detector on the real calibration split, before and after the render corrections
+
+**Date:** 2026-08-05. Both detectors trained identically: 3,000 synthetic frames, 8 epochs, the same seed and schedule. The only difference is the dataset they were trained on.
+
+| | v1 | v2 | gate |
+|---|---|---|---|
+| mAP@0.5 | 0.662 | **0.823** | ≥ 0.60 pass |
+| precision | 0.503 | **0.669** | ≥ 0.60 pass |
+| recall | 0.572 | **0.780** | ≥ 0.55 pass |
+| minimum per-class AP@0.5 | 0.159 | **0.458** | ≥ 0.30 pass |
+| false detections per target-empty image | 1.526 | **0.421** | ≤ 0.50 pass |
+| clean frame rate | 0.096 | 0.309 | ≥ 0.35 **fail** |
+| background share of false positives | 0.606 | 0.726 | ≤ 0.50 **fail** |
+
+Per class, AP@0.5: power drill 0.159 → **0.458**, tomato soup can 0.477 → **0.843**, mustard bottle 0.859 → **1.000**, sugar box 0.966 → **0.998**, cracker box 0.850 → 0.815. On held-out synthetic frames v2 scores 0.985 mAP@0.5, against 0.964 for v1.
+
+**What changed between them** is D-062, D-063 and D-064: eight object tints measured against the real photographs, the tabletop and backdrop re-derived from distributions rather than means, and the camera set to the real 33.4-degree field of view. The largest of those is the camera — it moved object scale from 0.34 of the real pixel area to 0.94, and no amount of appearance work substitutes for it.
+
+**The two criteria that still fail are both about background**, and the false-positive provenance says why. Of 318 false positives, **53.5% now land where nothing is annotated at all** — up from 27.7% of 465 — while detections on real but unlabelled objects fell from 234 to 105 and the banana-charged-as-mustard confusion from 133 to 41. The detector got much better at the objects and no better at the background.
+
+That is a training-distribution gap with a clear cause: our scenes hold five to seven YCB objects on a table in front of a photographic backdrop, and the real scenes are cluttered rooms with boxes, chairs and shelves. **This is the measurement task #20 was waiting for** — non-YCB props are needed, and the number that says so is that a majority of what remains wrong is the detector firing on background it was never shown.
+
+The sealed test population has not been read.
+
+## E-016 — The detector on all twenty-one classes, real calibration split
+
+**Date:** 2026-08-05. Same checkpoint as E-015 (`detector_v2`), trained on 3,000 synthetic frames with entirely automatic annotation. Evaluated against `calibration_manifest_21class.json`: 450 real images, 2,175 annotations, built from BOP's own ground truth. See D-066.
+
+**mAP@0.5 0.706, precision 0.608, recall 0.652** over the sixteen classes present, against 0.823 / 0.669 / 0.780 when only five were scored. The five-class figure was flattered: those are the objects the renderer reproduces best and the ones the composition pattern places nearly twice as often.
+
+| class | annotated | AP@0.5 | recall | precision |
+|---|---|---|---|---|
+| 019_pitcher_base | 75 | 1.000 | 1.000 | 0.974 |
+| 011_banana | 150 | 1.000 | 0.667 | 1.000 |
+| 007_tuna_fish_can | 75 | 1.000 | 0.853 | 1.000 |
+| 006_mustard_bottle | 75 | 1.000 | 1.000 | 0.636 |
+| 004_sugar_box | 150 | 0.998 | 0.993 | 0.805 |
+| 002_master_chef_can | 225 | 0.988 | 0.800 | 1.000 |
+| 021_bleach_cleanser | 225 | 0.944 | 0.951 | 0.911 |
+| 005_tomato_soup_can | 225 | 0.835 | 0.822 | 0.764 |
+| 003_cracker_box | 150 | 0.815 | 1.000 | 0.464 |
+| 061_foam_brick | 75 | 0.785 | 0.600 | 1.000 |
+| 051_large_clamp | 150 | 0.715 | 0.400 | 0.909 |
+| 040_large_marker | 75 | 0.635 | 0.200 | 1.000 |
+| 035_power_drill | 225 | 0.448 | 0.369 | 0.847 |
+| 037_scissors | 75 | 0.057 | 0.147 | 0.262 |
+| 025_mug | 75 | 0.043 | 0.067 | 0.027 |
+| 052_extra_large_clamp | 150 | 0.029 | 0.040 | 0.040 |
+
+**The result the project set out to demonstrate is in the top rows.** The pitcher, the tuna can and the master chef can score 1.000, 1.000 and 0.988 on real photographs, having been seen only in our renders, labelled only by the generator.
+
+**The failures are specific, not diffuse.** Four classes carry the loss: both clamps, the mug and the scissors, with the drill behind them. They are small, thin or dark, the two clamps differ from each other almost only in size, and the mug and bowl were tinted without a real reference because the scenes that contain them were outside the old five-class calibration set. That reference exists now.
+
+**One imbalance is no longer justified.** The composition pattern places the five former primary classes about 987 times each in the training split against 560 for the other sixteen — a design from when only five were scored. All twenty-one are scored now.
+
+## E-017 — The randomization change, declared before it is measured
+
+**Date:** 2026-08-05. Written before the run finishes, so the comparison is fixed in advance.
+
+**What is being tested.** Whether randomizing the surround beats matching it, on this dataset. The literature says it should: BlenderProc4BOP gives the room walls a random material in every image and fills the scene with distractors, and a controlled comparison found varied backgrounds beating domain-specific ones outright while object-texture realism was worth about a point of AP.
+
+**What changed since E-016**, all three in one change-set:
+
+1. The sRGB encode is on (D-065, D-067). Rendered luminance followed albedo as a power law of exponent 2.27; it is now 1.22. **All eight object tints are removed** — the scans render acceptably unaided, with one instance in 140 below a median luminance of 5.
+2. The tabletop draws one of seven materials per frame instead of the one calibrated checkerboard, which appears in two of the twelve real scenes (D-067).
+3. Two to six unlabelled primitives per frame, 8–45 cm, random tint, always behind the object cluster so they cannot occlude a target (D-069).
+
+Lighting was re-derived with the key and fill separated (D-068): key 1.055 against fill 0.1319 puts the frame's p90/p50 at 3.16 against a real 3.08.
+
+**Class balance is deliberately not changed in this run.** The five former primary classes still appear about 987 times against 560 for the other sixteen. Mixing that with the randomization change would leave neither attributable.
+
+**The comparison.** Against E-016: **mAP@0.5 0.706** on the 21-class real protocol, precision 0.608, recall 0.652; and of 914 false positives, **68.4% landing where nothing is annotated**. That last number is the one the change is aimed at — it is what clutter and background variety are supposed to reduce. The five-class figures (0.823 / 0.669 / 0.780) are carried alongside for continuity with M6 and are expected to be flattered by the same over-representation as before.
+
+**What would falsify the direction.** If the background share of false positives does not fall, then neither varied surfaces nor unlabelled primitives address what the detector is actually firing on, and authored props modelled on the real clutter would not either — the next move would have to be something else entirely.
+
+## E-017 outcome — randomization works, and the metric declared for it was the wrong one
+
+**Date:** 2026-08-05. Same training recipe as E-016, 3,000 synthetic frames, 8 epochs.
+
+| real, 21-class protocol | E-016 | E-017 |
+|---|---|---|
+| mAP@0.5 | 0.706 | **0.738** |
+| precision | 0.608 | **0.691** |
+| recall | 0.652 | 0.644 |
+| false positives | 914 | **625** |
+| of those, on unannotated background | 625 (68.4%) | **406 (65.0%)** |
+
+| real, five-class protocol | E-016 | E-017 |
+|---|---|---|
+| mAP@0.5 | 0.823 | **0.887** |
+| precision | 0.669 | **0.827** |
+| recall | 0.780 | 0.751 |
+
+**False positives fell by a third**, from 914 to 625, and those landing on background fell by the same third, 625 to 406. Precision rose 14% on the 21-class protocol and 24% on the five-class one. Recall gave up a point.
+
+**The falsification criterion declared in advance was the wrong statistic, and saying so matters more than the result.** E-017 said the direction fails if the *share* of false positives landing on background does not fall. It fell 3.4 points, 68.4 to 65.0 — read literally, a near-miss. But the share is a ratio, and every category of false positive improved together, so it could hardly move. The quantity that answers the question is the count: 625 background false positives became 406. A share is the wrong instrument for measuring whether a category shrank when the denominator is shrinking too.
+
+**What is not attributable.** Three changes went in together — the sRGB encode with all eight object tints removed, seven randomized tabletop materials, and unlabelled primitives — plus a lighting correction forced mid-run. Which of them carries the gain is unknown. The literature's own ablation puts background variety well ahead of distractors, so that is the prior, not a finding of this run.
+
+**One error cost an hour and was caught by the audit, not by me.** The scene was scaled down until the frame's percentiles matched the photographs, but a frame is mostly emissive backdrop that no light touches: the statistic being matched barely moved while object luminance fell to 0.51 of real from 0.97. The audit caught it as texture sharpness failing on 35.4% of instances against 9.4%. Lights are for objects, backdrop brightness is for background — independent controls, conflated. After the correction, object luminance sits at 1.26 and the audit passes with sharpness at 9.1%.
+
+**The frame is still brighter overall than the real photographs** — p10 55.9 against 6.5 — because correct object exposure requires light and that light also falls on the table. Closing it means lowering the backdrop separately, which is the next cheap experiment rather than a mid-run adjustment.
+
+## E-018 — Correct object exposure and balanced classes: recall up, the foam brick gone
+
+**Date:** 2026-08-05. Same recipe again, 3,000 frames, 8 epochs. Two changes together: object luminance corrected from 1.26 of real to 0.96 (with a per-frame tabletop tint of 0.30–0.75 added, since the table rendered 3.03× the real tables while the objects on it sat at 1.26), and the composition pattern rebalanced from 33 primary placements per period against 60 secondary to 22 against 71 — 4.40 per primary class against 4.44 per secondary, where it had been 990 annotations against 560.
+
+| real, 21-class | E-017 | E-018 |
+|---|---|---|
+| mAP@0.5 | 0.738 | 0.712 |
+| precision | 0.691 | 0.690 |
+| recall | 0.644 | **0.733** |
+| true positives | 1400 | **1595** |
+| false negatives | 775 | **580** |
+| false positives | 625 | 716 |
+
+| real, five-class | E-017 | E-018 |
+|---|---|---|
+| precision | 0.827 | **0.877** |
+| recall | 0.751 | **0.797** |
+| false positives | 129 | **92** |
+
+**The per-class deltas say what the totals hide.**
+
+| class | E-017 | E-018 | delta |
+|---|---|---|---|
+| 051_large_clamp | 0.726 | **0.917** | +0.190 |
+| 052_extra_large_clamp | 0.238 | **0.331** | +0.093 |
+| 040_large_marker | 0.939 | 0.819 | −0.120 |
+| 037_scissors | 0.107 | 0.002 | −0.105 |
+| **061_foam_brick** | **0.403** | **0.012** | **−0.391** |
+
+**The foam brick collapsed to nothing, and the cause is the exposure correction rather than the class balance.** It is the darkest and flattest scan in the set — a Laplacian variance of 1 across its unwrap against 93 for the cracker box — and dimming the objects by a quarter to put their median luminance on the real one takes what little local contrast it had. The texture-sharpness shortfall rose from 9.1% to 18.5% in the same step.
+
+That is worth stating as a principle: **matching an object's median luminance to the real one and making it detectable are not the same requirement**, and for a dark, featureless scan they pull in opposite directions. Every exposure decision in this milestone has been argued from distribution matching; this is the first evidence that the criterion itself is incomplete.
+
+**The class balance did not demonstrate its case.** The tier that gained data lost more than the tier that lost it: mean AP delta −0.033 across the sixteen secondary classes against −0.012 across the five primary. Both clamps gained substantially, which is what the balance was supposed to do, and the brick, marker and scissors more than cancelled it. With two changes in one run the attribution is not clean, and the per-class pattern points at exposure.
+
+**What to do next, and it is one clean experiment:** put object exposure back to about 1.1–1.2 of real, change nothing else, and measure the foam brick alone. A fall from 0.403 to 0.012 is too large to leave unexplained, and it is the only variable that can be moved on its own.
+
+## E-019 — The brick material fix, declared before it is measured
+
+**Date:** 2026-08-05. Written before the dataset is regenerated, so the comparison is fixed in
+advance and the failure conditions are not chosen after seeing the result.
+
+**What is being tested.** One change against v4: the `Desaturation = 1.0` override is removed
+from `MI_YCB_061_FoamBrick` (D-070). Nothing else moves — same level, same seeds, same
+composition pattern, same lighting, same camera, same training recipe of 3,000 frames and eight
+epochs. The exposure experiment E-018 proposed is **not** run, because the premise it rested on
+does not survive measurement.
+
+**What is predicted, and what would falsify it.**
+
+1. `061_foam_brick` recovers to roughly its v2 level — an AP@0.5 near 0.785 with a non-zero
+   recall at the operating threshold. **A recall that stays at 0.000 falsifies the diagnosis**:
+   it would mean the class fails for a reason chroma does not explain, and the next move would be
+   the localisation question rather than appearance.
+2. Nothing else changes materially. One class in twenty-one is repaired, so 21-class mAP@0.5
+   should rise by roughly 0.03–0.04 and no other class should move outside run-to-run noise. **A
+   broad shift would mean the run is not the controlled comparison it claims to be.**
+3. The five-class protocol should be unchanged within noise. The brick is not one of the five.
+
+**What it also re-tests, without being designed for it.** E-018 concluded that the class balance
+"did not demonstrate its case", on a mean AP delta of −0.033 across the sixteen secondary classes
+against −0.012 across the five primary. The brick's −0.391 is one of those sixteen and was a bug,
+not a consequence of the balance. The same statistic recomputed here says whether that conclusion
+survives its removal.
+
+**Baseline being compared against**, v4 on the real calibration split, 21-class protocol:
+mAP@0.5 0.712, precision 0.690, recall 0.733, 1,595 TP / 716 FP / 580 FN; five-class precision
+0.877, recall 0.797.
+
+**A second measurement is recorded here because it reframes what is left.** Splitting each real
+class into "no proposal at IoU ≥ 0.5" against "proposal found, wrong label" separates two
+failures that the aggregate hides:
+
+| class | GT | localised | correctly labelled | top confusions |
+|---|---|---|---|---|
+| 061_foam_brick | 75 | 71 | 0 | mug 39, pudding box 26 |
+| 040_large_marker | 75 | 74 | 47 | pudding box 27 |
+| 052_extra_large_clamp | 150 | 142 | 103 | bowl 22, large clamp 12 |
+| 037_scissors | 75 | 26 | 3 | sugar box 15 |
+| 025_mug | 75 | **12** | 9 | — |
+
+Only the mug is a detection failure. The brick, the marker and the extra-large clamp are found
+and named wrongly, and the classes they are confused with are the ones absent from the
+calibration population, so nothing penalises the model for preferring them. That is a different
+problem from the background false positives the milestone has been working on, and it is not
+addressed by this run.
+
+## E-019 outcome — the brick recovers, and it takes a second conclusion with it
+
+**Date:** 2026-08-06. `detector_v5`, SHA-256
+`04DC855830D222E96A1DA15AA8E9A3D9488C34B8A7E965733B98C8EFB9BDC9A2`, same recipe as v4:
+3,000 frames, 8 epochs, seed 550001, best epoch 7.
+
+**The controlled comparison is stronger than a declaration.** The COCO annotations of all
+three splits are **byte-identical to v4** — every box, area, instance id and visible fraction —
+and the instance masks are byte-identical in every frame checked. RGB differs in all sampled
+frames containing a foam brick. It also differs in 8 of 30 frames containing none, by 2 to 33
+pixels at a maximum of 6 grey levels; that is inter-session render noise, not a scene change,
+and it is the first measurement the project has of how far two Editor sessions drift apart.
+
+| real, 21-class | v4 | v5 |
+|---|---|---|
+| mAP@0.5 | 0.712 | **0.760** |
+| precision | 0.690 | **0.705** |
+| recall | 0.733 | **0.769** |
+| true positives | 1,595 | **1,672** |
+| false positives | 716 | **701** |
+| false negatives | 580 | **503** |
+
+**Prediction 1 holds, larger than stated.** `061_foam_brick` goes from AP@0.5 **0.012 to 0.751**
+and from a recall at threshold of **0.000 to 0.693**, past its v2 recall of 0.600. Detections are
+confident rather than marginal — 0.72 to 0.91 on inspected frames. The class was not weak; it
+was grey.
+
+**Prediction 2 holds.** No other class moves outside ±0.04 of AP: the largest are the power drill
+at +0.038 and the tuna fish can at −0.015. One class in twenty-one was repaired and the rest sat
+still, which is what a single-variable run should look like.
+
+**Prediction 3 is falsified, and the honest reading is that the project cannot yet say why.**
+The five-class protocol was expected to be unchanged because the brick is not one of the five.
+mAP@0.5 rose 0.876 to 0.882 and recall 0.797 to 0.809, but **precision fell 0.877 to 0.842**, with
+false positives rising 92 to 125 — spread thinly across the cracker box, sugar box, soup can and
+mustard bottle rather than concentrated anywhere. Retraining changes every weight, and the
+installed CUDA ROI Align backward kernel is not deterministic, so **two runs on identical data
+would not be identical either**. That variance has never been measured here, which means a move
+of this size cannot presently be attributed to the change or to the noise. Measuring it — two
+runs, same data, same seed — is cheap and would put a bar on every per-class delta in this
+milestone.
+
+**The run also overturns E-018's second conclusion.** E-018 found that rebalancing class exposure
+had failed to demonstrate its case, because the sixteen secondary classes lost more mean AP than
+the five primary ones gained. The foam brick was one of those sixteen and its −0.391 was a bug.
+Recomputed against the same v3 baseline with the defect gone:
+
+| | primary (5) | secondary (16) |
+|---|---|---|
+| v3 → v4, as E-018 reported | −0.012 | −0.033 |
+| v3 → v5, brick defect removed | −0.006 | **+0.035** |
+
+The tier that gained data gained accuracy and the tier that lost data barely moved. **The class
+balance did demonstrate its case**; a single broken asset inside the treatment group reversed the
+sign of the summary that judged it. That is the same failure as the one D-070 records, one level
+up: a per-class defect propagating into a conclusion about a policy.
+
+**What has not changed.** 21-class recall for the mug stays at 0.013 and scissors at 0.000, the
+two classes E-019 separated out as localisation rather than labelling failures. Nothing here
+addressed them. The sealed test population has still never been read.

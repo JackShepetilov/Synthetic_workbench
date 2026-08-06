@@ -1,14 +1,134 @@
 # Handoff
 
+## READ FIRST — M6 detector result is rejected (2026-08-02)
+
+This section supersedes every older statement below that calls Milestone 6 "complete", "accepted", or portfolio-ready. The M6 engineering pipeline produced a reproducible real-data evaluation, but the trained detectors failed the practical sim-to-real objective. Do not present their predictions as a successful demonstrator and do not search for a flattering frame to imply otherwise.
+
+### What is still valid
+
+- The frozen 900-image YCB-V/BOP19 manifest, mask-derived real annotations, inference runner, metrics implementation, and overlay renderer are useful evaluation infrastructure.
+- The paired narrow/domain synthetic datasets passed their synchronization and label-identity audits. That proves experimental bookkeeping, not detector quality.
+- The stored predictions and checkpoints are reproducible failed baselines that can be used for diagnosis and comparison with a replacement dataset policy.
+
+### What is rejected
+
+- Narrow real performance at score/IoU threshold 0.5 is `874 TP / 2,256 FP / 624 FN`, precision `0.279233`, recall `0.583445`, and mAP@0.5 `0.528276`. Roughly 72% of emitted thresholded detections are false positives.
+- Domain-randomized v4 is not an improvement: precision `0.265620`, recall `0.587450`, mAP@0.5 `0.523298`. Its visual variation is too weak and too coupled to justify calling it a meaningful domain-randomization success.
+- The perfect synthetic-test mAP is evidence that the synthetic held-out split is too similar to training, not evidence of real-world readiness.
+- Fixed three-target training created a strong cardinality/background prior. On all 75 target-empty real frames, the narrow detector emitted at least one prediction: 252 false detections total, or 3.36 per empty image.
+- The training scenes did not actually teach crowding: 2,862/3,000 train instances (95.4%) are in the 0–10% occlusion band; only 114 are medium and 24 hard. There are no target-empty frames and no non-target distractors.
+
+### Audit of the misleading `representative` folder
+
+`prediction_overlays/representative` is not a set of representative successes. The code selected 24 uniformly spaced manifest indices (`selection: uniform_manifest_index`) without using detection quality. Recomputing IoU/class matching at the frozen 0.5 thresholds gives:
+
+- 1/24 clean frame (`FP=0`, `FN=0`);
+- 14/24 mixed frames containing at least one TP and at least one error;
+- 9/24 failed frames with zero TP;
+- aggregate over these 24 frames: 40 GT objects, 84 predictions, `22 TP / 62 FP / 18 FN`.
+
+The user's two randomly chosen examples are correctly diagnosed as follows:
+
+- `scene_000051_frame_001528.png`: 2 GT, 5 predictions, `1 TP / 4 FP / 1 FN`. The sugar box is found, the soup can is missed, and several unrelated/background objects are assigned target labels.
+- `scene_000058_frame_000603.png`: 1 GT, 4 predictions, `0 TP / 4 FP / 1 FN`. The actual sugar box is missed while a cardboard object and several non-target packages/containers receive sugar/cracker labels.
+
+Another inspected frame, `scene_000050_frame_001263.png`, has `3 TP / 2 FP / 1 FN`: one physical drill is split into multiple low-overlap drill hypotheses and a banana is classified as a drill; the soup-can proposal localizes the can at IoU about 0.70 but its class score is only about 0.137, below the 0.5 operating threshold. This is a diagnostic failure example, not a showcase result.
+
+### Required conduct for the next iteration
+
+1. **Done (2026-08-02).** Independently reproduce the aggregate metrics and the 24-frame audit before changing training or thresholds. Every figure reproduced exactly; see E-013.
+2. **Done.** Rename future overlay groups by their actual selection rule and quality: `uniform_sample`, `clean_success`, `mixed`, `target_empty_false_positive`, and `worst_failure`. Store TP/FP/FN beside every indexed overlay. Never use "representative" as a synonym for "good".
+3. **Done.** Do not tune confidence or NMS on the 900-image frozen real set and then report the same set as an untouched test. It has now influenced diagnosis. The set is split into a 413-image calibration population and a 487-image sealed population; see D-047.
+4. **Specified, not yet generated — this is the remaining work.** Replace the synthetic scene distribution before retraining: deterministic 0–5 targets, a declared target-empty fraction, non-target distractors/hard negatives, balanced class exposure, and enforced quotas for adjacency/occlusion rather than incidental overlap. The quotas are declared in `Config/SyntheticWorkbench/dataset_spec_m7.json` and machine-audited; the generator that satisfies them does not exist yet and needs the Editor.
+5. **Done.** Add evaluation slices that expose the current failure directly: false positives per target-empty image, metrics by GT object count, duplicate/fragment detections per instance, crowded/occluded recall, confusion by predicted/true class, and per-class calibration curves.
+6. **Done.** Gate any future portfolio claim on both aggregate thresholds and a non-cherry-picked visual audit. A plausible starting gate must be written before training; do not invent it after seeing results.
+
+### Exact local evidence
+
+- Frozen manifest: `Saved/SyntheticWorkbench/M6/real_bop19/manifest.json`
+- Narrow metrics: `Saved/SyntheticWorkbench/M6/narrow_control_v4_on_real_bop19/evaluation_summary.json`
+- Narrow raw predictions: `Saved/SyntheticWorkbench/M6/narrow_control_v4_on_real_bop19/real_predictions.json`
+- Overlay selection record: `Saved/SyntheticWorkbench/M6/narrow_control_v4_on_real_bop19/prediction_overlays/overlay_index.json`
+- User-inspected overlay directory: `Saved/SyntheticWorkbench/M6/narrow_control_v4_on_real_bop19/prediction_overlays/representative`
+
+### Completed on 2026-08-02 — external Python only, no Unreal session
+
+The instruction above ("do not open Unreal or retrain; first turn the findings into
+regression tests and a versioned dataset/evaluation specification") was followed to
+completion. Nothing was retrained and no Editor session was started.
+
+- **Reproduction.** `E-013` records an independent recomputation of both checkpoints' aggregate metrics, all per-class AP values, the 24-frame overlay audit, the three cited frames, target-empty behaviour, and the 95.4% low-occlusion training figure. All match to six decimals.
+- **Attribution.** New slices give the cause, not only the size, of the failure: 1,752 of 2,256 narrow false positives overlap nothing annotated (77.7% `background`); precision by ground-truth target count is 0.182 / 0.227 / 0.504 / 0.567; only 18 of 825 target-bearing frames are fully clean (domain v4: 1).
+- **Correction found inside the new tooling.** Recall by visibility was confounded by class — the 25–50% band is 38/39 cracker box. Band metrics now always carry a per-class breakdown (D-045).
+- **Real split.** Calibration 413 images / 823 annotations / 38 target-empty; sealed 487 / 675 / 37. Disjointness, full class coverage, target-empty presence, and exact reconstruction of the source manifest are asserted in code.
+- **False-positive provenance (E-014).** BOP annotates all twenty-one YCB-V objects; our manifest annotates five, so "background" could not distinguish an empty table from an unlabelled pitcher. Measured: **59.3% of narrow false positives land on a real but unlabelled YCB object**, 28.3% on nothing, 12.5% on our own five. The confusions are shape-plausible (pitcher to cracker box 223, tuna can to soup can 221, bleach bottle to mustard bottle 182).
+- **Pose finding (E-014).** The M6 sampler froze pitch and roll and varied yaw only, so every object was rendered in one resting orientation across all 1,000 training frames. This explains real drill AP `0.131918` and recall `0.2215`.
+- **Specification and gate.** `Docs/M7_SPECIFICATION.md` plus `Config/SyntheticWorkbench/dataset_spec_m7.json` (schema 2) and `ycbv_object_catalog.json`, written before any M7 generation. The gate was validated by rejecting the known-bad checkpoint (fails 5 of 7 criteria, CLI exits non-zero) and the dataset audit by rejecting the M6 training split.
+- **User decision: all twenty-one YCB-V objects become classes** (D-049). The five-class protocol against the frozen manifest stays the primary and gating metric — secondary-class predictions are discarded before scoring — because eight of twenty-one objects are absent from one population and no scene-disjoint split can fix that, and because under a 21-class protocol the real benchmark has no target-empty frame at all.
+- 97 external Python regression tests pass; all new modules byte-compile; `git diff --check` is clean.
+
+Nothing above was committed. The user's dirty Unreal assets and the untracked theory
+PDF/TeX were not touched.
+
+### M7 progress — 2026-08-03
+
+The engine work is done up to generation. See `EXPERIMENTS.md` E-015 for the full record.
+
+- **21 objects registered.** The sixteen additional YCB meshes were downloaded, normalized through the versioned Blender path, imported, renamed to the `SM_<Number>_<CamelName>` convention, verified against the normalizer report to within `1e-06` cm, and confirmed Nanite-free with one material, one UV channel and one LOD each. `Config/SyntheticWorkbench/ycb_objects.json` is now schema 2 with 21 entries; the five pre-M7 entries are byte-identical to before.
+- **Composition is proven.** `composition_plan.py` is a Python reference for the declared pattern; the C++ sampler matched it frame for frame and class for class across twenty pilot runs, zero mismatches.
+- **Occlusion bands are met with margin**: 0.430 low, 0.330 medium, 0.237 hard, against quotas of at most 0.60, at least 0.20, at least 0.08.
+- **One instance of 279 still exceeds the 70% ceiling** at 0.7754. The quota is deliberately left at zero; see D-055.
+- Generation costs 113.78 ms per frame, so the planned 4,200 frames is about eight minutes.
+- The visibility floor is now relative (D-052); the absolute part passes at 240 pixels.
+- Two placement-time repair passes were built and both removed (D-054). The ray-cast version never executed and its absence changed nothing measurable — the band improvements came from lateral spacing, not from it.
+
+Known engine defect: the Editor crashes during shutdown in `UnrealEditor-StaticMeshEditor.dll` with an access violation, after the dirty-package save is confirmed. `SafeEditorLifecycle.ps1` now proves this case through released file handles and reports `EDITOR_INCOMPLETE_SHUTDOWN_CONFIRMED_BY_RELEASED_FILES` rather than claiming a user confirmed anything.
+
+**Reproducibility note:** adding sixteen objects to the level changed `CaptureObjects.Num()` from 5 to 21, and the pre-M7 placement path selects objects with `FrameIndex % ObjectCount`. The frozen M5 and M6 datasets can therefore no longer be regenerated from the current level; they remain valid as stored artefacts but their reproduction requires the archived level state.
+
+### Where the next agent picks up
+
+The Editor is closed and its MCP endpoint is offline. `Docs/M7_SPECIFICATION.md` §7 lists
+the remaining ten steps; steps 1–5 are done.
+
+**Step 7 needs no engine and is the best next task**: generalize the hard-coded
+`[1, 2, 3, 4, 5]` class assertions so twenty-one classes are representable. They live in
+`coco_detection_dataset.py::CocoDetectionDataset.__init__`,
+`real_evaluation.py::load_real_evaluation_config` and
+`RealManifestDetectionDataset.__init__`, `dataset_splits.py::load_and_validate_split_config`,
+and the fixed `num_classes=6` head width in `detector_training.py::train_detector`. Keep
+the five-class protocol expressible, because it remains the gating metric.
+
+**Step 6 is the first that needs the engine**: download and normalize the sixteen
+additional YCB meshes through `Tools/Blender/normalize_ycb.py`, record their archive
+SHA-256 values, import them idempotently, and extend the object registry to twenty-one
+entries following `Config/SyntheticWorkbench/ycbv_object_catalog.json`.
+
+**Step 8** then alters `ApplyFrameSample` for the declared `(total, primary)` composition
+pattern and the three-orientation pose requirement, and needs a `.cpp` build through the
+proven MSVC response-file path rather than a header or UHT change.
+
+Do not read `Saved/SyntheticWorkbench/M7/real_split/sealed_test_manifest.json` or evaluate
+anything against it until an M7 model has passed the calibration gate. That file is the
+only untouched real measurement the project has left.
+
+New commands:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path Tools\Python).Path
+py -3 Tools\Python\diagnose_real_evaluation.py --manifest Saved\SyntheticWorkbench\M7\real_split\calibration_manifest.json --predictions <run>\real_predictions.json --output <run>\diagnosis --dataset-root Saved\SyntheticWorkbench\M6\datasets\ycbv
+py -3 Tools\Python\check_acceptance_gate.py --spec Config\SyntheticWorkbench\dataset_spec_m7.json --diagnosis <run>\diagnosis\diagnosis.json --split <split>\annotations_coco.json
+```
+
 ## Current state — 2026-08-02
 
-Milestone 6 is complete and evidence-backed. The project now measures sim-to-real performance on a frozen 900-image real YCB-V benchmark and compares paired narrow versus domain-randomized synthetic training. The accepted real manifest SHA-256 is `0A7B26268A1C9A0A6F8EC2B52152D97F5A5292C4FC8ED44345DE59E61CF44CDB`; it includes 1,498 target annotations and 75 target-empty images.
+Milestone 6 evaluation infrastructure exists, but its detector result is rejected by the correction above. The project measures sim-to-real performance on a frozen 900-image real YCB-V benchmark and compares paired narrow versus domain-randomized synthetic training. The real manifest SHA-256 is `0A7B26268A1C9A0A6F8EC2B52152D97F5A5292C4FC8ED44345DE59E61CF44CDB`; it includes 1,498 target annotations and 75 target-empty images.
 
-The accepted paired datasets are `Saved/SyntheticWorkbench/M6/narrow_control_v4` and `Saved/SyntheticWorkbench/M6/domain_randomized_v4`. Each has 1,000/200/200 images and 4,200 total annotations. Across all 1,400 corresponding frames, common metadata, exact instance masks, and visibility sidecars match; RGB differs in every pair. The cracker-box import was the only Nanite-enabled YCB mesh and caused session-dependent one-pixel mask boundaries. Nanite is now disabled on all five simple YCB meshes, with two independent cold/warm deterministic probes proving the correction.
+The paired audit datasets are `Saved/SyntheticWorkbench/M6/narrow_control_v4` and `Saved/SyntheticWorkbench/M6/domain_randomized_v4`. Each has 1,000/200/200 images and 4,200 total annotations. Across all 1,400 corresponding frames, common metadata, exact instance masks, and visibility sidecars match; RGB differs in every pair. This validates synchronization only; neither dataset distribution is accepted as sufficient training coverage. The cracker-box import was the only Nanite-enabled YCB mesh and caused session-dependent one-pixel mask boundaries. Nanite is now disabled on all five simple YCB meshes, with two independent cold/warm deterministic probes proving the correction.
 
-The narrow checkpoint scores real mAP@0.5 `0.528276`, precision `0.279233`, and recall `0.583445`. Domain randomization v4 scores mAP@0.5 `0.523298`, precision `0.265620`, and recall `0.587450`. The policy therefore does not improve overall real mAP; it helps cracker box and tomato soup can but hurts sugar box and power drill. This measured negative overall result is accepted and documented instead of being tuned away on the real test set.
+The narrow checkpoint scores real mAP@0.5 `0.528276`, precision `0.279233`, and recall `0.583445`. Domain randomization v4 scores mAP@0.5 `0.523298`, precision `0.265620`, and recall `0.587450`. The policy does not improve overall real mAP; it helps cracker box and tomato soup can but hurts sugar box and power drill. Both trained-model results are rejected for the portfolio demonstrator and retained only as failed baselines.
 
-The next dataset iteration should address the user's cardinality observation: fixed three-object scenes are valid for the completed renderer A/B control but are not adequate deployment coverage. Add deterministic 0–5 object counts, target-empty negative training frames, balanced class exposure, and metrics grouped by target count. Keep this as a new version so the M6 comparison remains reproducible.
+That specification now exists: `Docs/M7_SPECIFICATION.md` and `Config/SyntheticWorkbench/dataset_spec_m7.json`, written before any M7 generation and enforced by `synthetic_workbench/dataset_spec.py`. Fixed three-object scenes remain as historical renderer A/B evidence but are not adequate training coverage. M7 declares deterministic 0–5 object counts, a 10% target-empty fraction, non-target distractors in 60% of frames, enforced crowding quotas, and balanced class exposure with every class appearing at every target count. It is a new version, so the rejected M6 baseline stays reproducible.
 
 The safe Editor lifecycle is now autonomous for normal operation. Startup uses `-unattended` plus child-scoped `UE_SKIP_UBT_SDK_SETUP=1`, rejects Turnkey/UBT/invalid-Zen logs, and never enumerates processes. Normal stop saves through MCP and waits for log closure. After a logged GPU device reset, a restart is allowed only when MCP is offline and both the project log and module DLL are exclusively released.
 
@@ -167,3 +287,131 @@ py -3 Tools\Python\prepare_m5_splits.py --config Config\SyntheticWorkbench\datas
 py -3 Tools\Python\prepare_m5_dataset.py --config Config\SyntheticWorkbench\dataset_splits_m5.json --project-root .
 py -3 Tools\Python\train_detector.py --train Saved\SyntheticWorkbench\M5\narrow_v3\train --validation Saved\SyntheticWorkbench\M5\narrow_v3\validation --test Saved\SyntheticWorkbench\M5\narrow_v3\test --output Saved\SyntheticWorkbench\M5\fasterrcnn_mobilenet_v3_320_narrow_v3
 ```
+
+## State at the end of 5 August 2026
+
+**The 21-class dataset is generated, audited and trained, and the detector passes five of the seven declared gate criteria on the real calibration split.** mAP@0.5 0.823, precision 0.669, recall 0.780, minimum per-class AP 0.458. It fails `clean_frame_rate` at 0.309 against 0.35 and `background_share_of_false_positives` at 0.726 against 0.50. Milestone 7 is therefore **not accepted** under its own policy, which says every criterion must hold. The sealed test population has not been read.
+
+The numbers before the day's corrections were 0.662 / 0.503 / 0.572 / 0.159, passing two criteria. E-015 has the comparison; D-062 through D-065 have the reasons.
+
+**Artefacts.** Splits in `Saved/SyntheticWorkbench/M7/twenty_one_class_v1/{train,validation,test}`, 4,200 frames with COCO exports beside them. Checkpoint and metrics in `detector_v2/`, real evaluation in `detector_v2_on_real_calibration/`, gate in `acceptance_gate_v2.json`. The superseded first run is in `detector_v1*` and `train_v1_predrillfix/` and can be deleted; its numbers are in E-015.
+
+**What to do next, in the order the measurements support.**
+
+1. **Non-YCB clutter (task #36).** 53.5% of the remaining false positives land where nothing is annotated, and the failure overlays show the detector calling a cardboard box on a shelf a cracker box. Our scenes have no background objects at all. Both failing criteria are background criteria.
+2. **Switch on the sRGB encode and re-calibrate (task #35, D-065).** The capture writes linear values into an eight-bit target, which is why rendered luminance follows albedo with an exponent of 2.27 and why eight object tints, the tabletop texture and the backdrop range all had to be set far from their photographed values. Correcting it is a full re-calibration, so it belongs at the start of a cycle, not the end of one.
+3. **Saturation (task #34).** Ours 0.344 against a real 0.516, whole-frame. Cheapest of the three and the weakest argument for mattering.
+
+**Two traps that cost time today, both now guarded.** `CompileCppOnly.ps1` defaults to `-Action Probe`, which compiles a side-by-side dll and does not install it — three C++ changes were tested against the old module, and one wrong conclusion was written into a decision record before it was caught. And the downstream script's merge step used to begin by deleting the split directories; re-running it after a merge emptied all three, because the merge moves rather than copies. It now refuses instead.
+
+## State at the end of 5 August 2026, second entry — supersedes the entry above
+
+The entry above describes `detector_v2` and is now two runs out of date. Current is **`detector_v4`**.
+
+**Where the numbers stand on the real calibration split.** The twenty-one-class protocol is the real one (D-066); the five-class figures are carried only for continuity with Milestone 6 and are flattered by the objects the renderer reproduces best.
+
+| | v2 (E-016) | v3 (E-017) | v4 (E-018) |
+|---|---|---|---|
+| 21-class mAP@0.5 | 0.706 | **0.738** | 0.712 |
+| 21-class precision | 0.608 | 0.691 | 0.690 |
+| 21-class recall | 0.652 | 0.644 | **0.733** |
+| false positives | 914 | **625** | 716 |
+| five-class precision | 0.669 | 0.827 | **0.877** |
+
+The declared M7 gate is five-class, was failed on five of seven criteria at v2, and has not been re-run since; two of its criteria are undefined under the twenty-one-class protocol because no frame there is target-empty. The sealed test population has still never been read.
+
+**What the scene looks like now.** The capture writes sRGB (D-065, D-067) and **no object carries a tint** — the eight that existed were compensations for the missing encode. The tabletop draws one of six materials per frame with a random 0.30–0.75 tint over it; brushed stainless steel was dropped after 11.2% of instances standing on it failed the mask-boundary check against 0.0–0.2% on the others. Two to six unlabelled primitives sit behind the objects each frame, 8–45 cm, never able to occlude a target (D-069). The camera is the real one's optics, 30–37° over 72–92 cm. Key light 0.627 against a fill of 0.0784, roughly eight to one (D-068, then scaled by 0.594 for exposure). Backdrop brightness 0.60–2.40. Classes are balanced, 4.40 primary placements per class against 4.44 secondary.
+
+**The open question, and it is a specific one.** The foam brick fell from an AP of 0.403 to 0.012 in v4, and the cause looks like the exposure correction rather than the class balance: it is the flattest scan in the set and dimming the objects onto the real median took what contrast it had. **Matching median luminance and being detectable are not the same requirement.** The clean next experiment is to put object exposure back to 1.1–1.2 of real, change nothing else, and measure that one class.
+
+**What is still open beyond that**, in the order the measurements support: the frame is brighter than the real photographs at the dark end (p10 ~40 against 6.5) because correct object exposure lights the table too, and the backdrop is the independent control for that; saturation is 0.344 against 0.516; and 65–68% of false positives still land on unannotated background, where authored props modelled on real clutter — keyboards, monitors, boxes — are the untried option.
+
+**Two traps that have each cost an hour.** `CompileCppOnly.ps1` defaults to `-Action Probe`, which builds a side-by-side dll and does **not** install it; three C++ changes were tested against the old module before this was noticed, and one wrong conclusion reached a decision record. And scene edits made from Python live only in the editor's memory — the level must be saved, or a chunked generation reverts them at its first restart.
+
+## State at the end of 6 August 2026 — supersedes both entries above
+
+Current detector is **`detector_v5`**. The exposure experiment the previous entry proposed was
+**not run**, because its premise did not survive measurement.
+
+**What was actually wrong with the foam brick.** `MI_YCB_061_FoamBrick` carried a
+`Desaturation = 1.0` override against a parent default of 0.0 — the only one of twenty-one object
+material instances to override it, proposed by no decision record. The brick rendered neutral
+grey, `[34.5 34.8 34.9]`, against a source texture of `[67.1 20.6 15.6]`; as chroma that is 0.013
+against 0.768, a ratio of 0.02 where every other class lies between 0.63 and 1.39. Its luminance
+was already correct at 34.7 against a real 29.1, so no exposure change could have fixed it. The
+override was written at 11:32 on 5 August, after the v2 dataset was rendered and before v3, which
+is one run earlier than the previous entry assumed: in v2 the class scored AP 0.785 at recall
+0.600, and in **both** v3 and v4 its recall at threshold was 0.000. See D-070 and E-019.
+
+**Where the numbers stand on the real calibration split, 21-class protocol.**
+
+| | v3 | v4 | v5 |
+|---|---|---|---|
+| mAP@0.5 | 0.738 | 0.712 | **0.760** |
+| precision | 0.691 | 0.690 | **0.705** |
+| recall | 0.644 | 0.733 | **0.769** |
+| false positives | 625 | 716 | **701** |
+
+Five-class, carried for continuity with M6: mAP 0.882, recall 0.809, precision 0.842 — precision
+down from v4's 0.877, which is discussed below. `061_foam_brick` is AP 0.751 at recall 0.693.
+**The sealed test population has still never been read.**
+
+**The comparison is unusually clean.** v5's COCO annotations are byte-identical to v4's across all
+three splits and the masks are byte-identical too; only the brick's pixels differ. Frames with no
+brick still differ in 8 cases of 30, by 2 to 33 pixels at up to 6 grey levels, which is the first
+measurement of inter-session render drift this project has.
+
+**The one number that moved unexpectedly, and what to do about it.** Five-class precision fell
+0.877 to 0.842 (92 false positives to 125) although the brick is not one of the five. Retraining
+moves every weight and the installed CUDA ROI Align backward kernel is not deterministic, so two
+runs on identical data would differ as well — by an amount nobody here has measured. **The
+cheapest next task is to measure it: train twice on the same data with the same seed and record
+the spread of per-class AP.** Until that exists, every delta in this milestone smaller than about
+0.04 is uninterpretable, including several already written into E-017 and E-018.
+
+**A conclusion that has been reversed.** E-018 judged the class rebalancing a failure because the
+sixteen secondary classes lost more mean AP than the five primary. Recomputed with the brick
+defect gone, secondary classes gain **+0.035** against primary −0.006. The rebalancing worked; one
+broken asset inside the treatment group flipped the sign of the summary that judged it.
+
+**New tooling, because it did not exist in the repository.** Chunked generation and the merge that
+follows it were done by hand in previous sessions and were lost with them. They are now
+`Tools/Python/synthetic_workbench/chunked_generation.py` and `Tools/Python/generate_m7_dataset.py`,
+with ten regression tests. Two things it encodes that cost time to learn:
+
+- The merge **moves** frames rather than copying them, so it refuses to run against a destination
+  that already holds frames instead of clearing the way — the trap named in the previous entry.
+- Unreal's MCP `execute_python_code` abandons a call after **30 seconds** and returns
+  `PYTHON_EXECUTION_TIMEOUT` while the Editor carries on and finishes the batch; a 500-frame chunk
+  takes about 80 seconds. The driver waits for the chunk's own manifest, never for the response.
+- `SafeEditorLifecycle.ps1 -Action Restart` occasionally fails its own `-unattended` proof under a
+  chunked run and terminates the instance it started, which leaves a clean state. The driver
+  retries up to three times and reports every attempt.
+
+Regenerate and retrain with:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path Tools\Python).Path
+py -3 Tools\Python\generate_m7_dataset.py --config Config\SyntheticWorkbench\dataset_splits_m7.json --project-root . --chunk-size 500 --report Saved\SyntheticWorkbench\M7\generation_report.json
+py -3 Tools\Python\prepare_synthetic_dataset.py --config Config\SyntheticWorkbench\dataset_splits_m7.json --project-root . --report Saved\SyntheticWorkbench\M7\dataset_report.json
+```
+
+**Artefacts.** v5 splits are in `Saved/SyntheticWorkbench/M7/twenty_one_class_v1/{train,validation,test}`;
+the v4 dataset is preserved beside them as `*_v4_prebrickfix`. Checkpoint and metrics in
+`detector_v5/`, real evaluations in `detector_v5_on_real_21class/` and
+`detector_v5_on_real_calibration/`.
+
+**What to do next, in the order the measurements support.**
+
+1. **Measure run-to-run variance** (above). It is a training run with no engine and it puts a
+   significance bar under every comparison this milestone has made.
+2. **The mug and the scissors are localisation failures, not labelling ones.** Splitting each real
+   class into "no proposal at IoU ≥ 0.5" against "proposal found, wrong label" shows the mug found
+   in 12 of 75 frames and the scissors in 26 of 75, while the marker (74/75) and the extra-large
+   clamp (142/150) are found and misnamed. Those are two different problems and the milestone has
+   been treating them as one.
+3. **Non-YCB clutter.** Around two thirds of false positives still land where nothing is annotated,
+   and the scenes contain no authored props modelled on real clutter.
+4. **Whole-frame saturation, 0.344 against a real 0.516.** The chroma audit narrows this: object
+   chroma tracks the source textures on all twenty other classes, so the deficit is in the
+   tabletop, backdrop and distractors rather than the objects.
