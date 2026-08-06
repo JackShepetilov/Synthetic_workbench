@@ -154,6 +154,39 @@ namespace
 	thread_local bool GSWM7CompositionActive = false;
 
 	// ---------------------------------------------------------------------------
+	// Milestone 7: per-class resting orientations.
+	//
+	// The first version applied the same three orientations to all twenty-one classes -
+	// identity, pitch ninety and roll ninety, uniformly - which stands scissors on edge
+	// and lays a mug on its side for a third of their appearances. Measured against the
+	// real photographs, the bounding-box aspect ratio of our scissors spans a factor of
+	// 14.8 between its tenth and ninetieth percentiles where the real ones span 1.4.
+	//
+	// A pose is now one of the object's own stable resting orientations, computed from
+	// its mesh by Tools/Python/compute_stable_poses.py and declared in
+	// Config/SyntheticWorkbench/resting_poses_m7.json. The file names the mesh-local axis
+	// that ends up pointing at the ceiling, and the rotation is built here with
+	// FQuat::FindBetweenNormals, so no Euler convention has to be agreed between the two.
+	// That also removes the dependency on the hand-set pitch and roll the level carried:
+	// the orientation is now derived rather than offset from an authored one.
+	// ---------------------------------------------------------------------------
+
+	struct FM7RestingPose
+	{
+		FVector UpAxisMesh = FVector::UpVector;
+		float TopplingTiltDegrees = 0.0f;
+	};
+
+	struct FM7RestingPoseTable
+	{
+		TMap<FString, TArray<FM7RestingPose>> ByClassName;
+		FString ConfigPath;
+		bool bValid = false;
+	};
+
+	thread_local FM7RestingPoseTable GSWM7RestingPoses;
+
+	// ---------------------------------------------------------------------------
 	// Milestone 7: photographic backdrop.
 	//
 	// M6 rendered the table against nothing. Twenty-eight percent of its false
@@ -442,6 +475,86 @@ namespace
 			OutClassIds.Add(
 				Pattern.SecondaryClassIds[(SecondaryCursor + Offset) % Pattern.SecondaryClassIds.Num()]);
 		}
+	}
+
+	bool LoadM7RestingPoses(
+		const FString& ProjectRoot,
+		FM7RestingPoseTable& OutTable,
+		FString& OutError)
+	{
+		OutTable = FM7RestingPoseTable();
+		const FString ConfigPath = FPaths::Combine(
+			ProjectRoot, TEXT("Config/SyntheticWorkbench/resting_poses_m7.json"));
+		FString Text;
+		if (!FFileHelper::LoadFileToString(Text, *ConfigPath))
+		{
+			OutError = FString::Printf(TEXT("cannot read resting pose config '%s'"), *ConfigPath);
+			return false;
+		}
+		TSharedPtr<FJsonObject> Root;
+		const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Text);
+		if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid())
+		{
+			OutError = FString::Printf(TEXT("resting pose config '%s' is not valid JSON"), *ConfigPath);
+			return false;
+		}
+		const TSharedPtr<FJsonObject>* Objects = nullptr;
+		if (!Root->TryGetObjectField(TEXT("objects"), Objects) || Objects == nullptr)
+		{
+			OutError = TEXT("resting pose config has no 'objects' member");
+			return false;
+		}
+		for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : (*Objects)->Values)
+		{
+			const TSharedPtr<FJsonObject> Entry = Pair.Value->AsObject();
+			if (!Entry.IsValid())
+			{
+				OutError = FString::Printf(TEXT("resting pose entry '%s' is not an object"), *Pair.Key);
+				return false;
+			}
+			const TArray<TSharedPtr<FJsonValue>>* Poses = nullptr;
+			if (!Entry->TryGetArrayField(TEXT("stable_poses"), Poses) || Poses == nullptr || Poses->Num() == 0)
+			{
+				OutError = FString::Printf(
+					TEXT("class '%s' declares no stable pose; a class with none cannot be placed"),
+					*Pair.Key);
+				return false;
+			}
+			TArray<FM7RestingPose> Parsed;
+			for (const TSharedPtr<FJsonValue>& Value : *Poses)
+			{
+				const TSharedPtr<FJsonObject> PoseObject = Value->AsObject();
+				const TArray<TSharedPtr<FJsonValue>>* Axis = nullptr;
+				if (!PoseObject.IsValid()
+					|| !PoseObject->TryGetArrayField(TEXT("up_axis_mesh"), Axis)
+					|| Axis == nullptr
+					|| Axis->Num() != 3)
+				{
+					OutError = FString::Printf(TEXT("class '%s' has a malformed up_axis_mesh"), *Pair.Key);
+					return false;
+				}
+				FM7RestingPose Pose;
+				Pose.UpAxisMesh = FVector(
+					(*Axis)[0]->AsNumber(), (*Axis)[1]->AsNumber(), (*Axis)[2]->AsNumber());
+				if (Pose.UpAxisMesh.IsNearlyZero())
+				{
+					OutError = FString::Printf(TEXT("class '%s' has a zero-length up_axis_mesh"), *Pair.Key);
+					return false;
+				}
+				Pose.UpAxisMesh.Normalize();
+				PoseObject->TryGetNumberField(TEXT("toppling_tilt_degrees"), Pose.TopplingTiltDegrees);
+				Parsed.Add(Pose);
+			}
+			OutTable.ByClassName.Add(Pair.Key, MoveTemp(Parsed));
+		}
+		if (OutTable.ByClassName.Num() == 0)
+		{
+			OutError = TEXT("resting pose config declares no classes");
+			return false;
+		}
+		OutTable.ConfigPath = ConfigPath;
+		OutTable.bValid = true;
+		return true;
 	}
 
 	bool LoadM7BackdropConfig(
@@ -1074,22 +1187,10 @@ namespace
 	// is rendered: an axis-aligned box always covers at least as much as the true
 	// silhouette, so keeping box coverage under the repair threshold keeps measured
 	// occlusion comfortably under the declared 70% ceiling.
-	// Three declared resting orientations. Pitch and roll are the only components that
-	// change; yaw stays free. M6 froze pitch and roll at the level value, so every
-	// object was rendered lying one way and merely spun, which is the measured cause of
-	// real power-drill AP 0.13. Objects are re-seated on the table after rotation.
-	FRotator M7RestingOrientation(int32 OrientationIndex)
-	{
-		switch (OrientationIndex % 3)
-		{
-		case 1:
-			return FRotator(90.0f, 0.0f, 0.0f);
-		case 2:
-			return FRotator(0.0f, 0.0f, 90.0f);
-		default:
-			return FRotator(0.0f, 0.0f, 0.0f);
-		}
-	}
+	// The three fixed orientations that used to live here — identity, pitch ninety and
+	// roll ninety, applied to every class alike — are gone. They were an improvement on
+	// M6, which froze pitch and roll entirely and cost the power drill its accuracy, but
+	// they are not what a resting object does: see the per-class table above.
 
 	struct FMaterialRestoreEntry
 	{
@@ -1885,12 +1986,21 @@ void ASWCaptureRig::ApplyFrameSample(const FSWFrameRandomizationSample& Sample)
 			Entry.Actor = ObjectActor;
 			Entry.LateralJitter = ObjectStream.FRandRange(-LateralJitterCm, LateralJitterCm);
 			Entry.DepthJitter = ObjectStream.FRandRange(-1.0f, 1.0f);
-			const int32 OrientationIndex = ObjectStream.RandRange(0, Pattern.OrientationsPerClass - 1);
-			const FRotator Resting = M7RestingOrientation(OrientationIndex);
-			Entry.Rotation = FRotator(
-				Sample.ObjectRotation.Pitch + Resting.Pitch,
-				ObjectStream.FRandRange(BatchRandomization.ObjectYawMinDegrees, BatchRandomization.ObjectYawMaxDegrees),
-				Sample.ObjectRotation.Roll + Resting.Roll);
+			// One of this object's own stable resting orientations, then a free spin about
+			// the vertical. The yaw is applied in world space and the resting rotation in
+			// mesh space, so the object turns on the table rather than about its own tilted
+			// axis, which is what would happen if the two were composed the other way round.
+			const TArray<FM7RestingPose>* ClassPoses =
+				GSWM7RestingPoses.ByClassName.Find(CaptureObjects[ObjectIndex].ClassName);
+			const int32 PoseCount = ClassPoses != nullptr ? ClassPoses->Num() : 0;
+			const int32 OrientationIndex = PoseCount > 0 ? ObjectStream.RandRange(0, PoseCount - 1) : 0;
+			const FQuat RestingQuat = PoseCount > 0
+				? FQuat::FindBetweenNormals((*ClassPoses)[OrientationIndex].UpAxisMesh, FVector::UpVector)
+				: FQuat::Identity;
+			const float YawDegrees = ObjectStream.FRandRange(
+				BatchRandomization.ObjectYawMinDegrees, BatchRandomization.ObjectYawMaxDegrees);
+			const FQuat YawQuat(FVector::UpVector, FMath::DegreesToRadians(YawDegrees));
+			Entry.Rotation = (YawQuat * RestingQuat).Rotator();
 
 			ObjectActor->SetActorRotation(Entry.Rotation, ETeleportType::TeleportPhysics);
 			FVector BoundsOrigin = FVector::ZeroVector;
@@ -2174,9 +2284,26 @@ bool ASWCaptureRig::WriteRunManifest(
 		Composition->SetNumberField(TEXT("pattern_period"), GSWM7Pattern.Period);
 		Composition->SetNumberField(TEXT("primary_objects_per_period"), GSWM7Pattern.PrimaryPerPeriod);
 		Composition->SetNumberField(TEXT("secondary_objects_per_period"), GSWM7Pattern.SecondaryPerPeriod);
-		Composition->SetNumberField(TEXT("orientations_per_class"), GSWM7Pattern.OrientationsPerClass);
+		Composition->SetNumberField(TEXT("minimum_orientations_per_class_declared"),
+			GSWM7Pattern.OrientationsPerClass);
 		Composition->SetStringField(TEXT("class_cursor_policy"),
 			TEXT("continuous_cyclic_walk_with_closed_form_random_access"));
+		// The declared minimum above is what the specification asks for. What was actually
+		// available is a property of each mesh, and a class with one stable resting pose has
+		// one however many the specification wants, so both are recorded rather than one
+		// standing in for the other.
+		if (GSWM7RestingPoses.bValid)
+		{
+			TSharedRef<FJsonObject> Poses = MakeShared<FJsonObject>();
+			Poses->SetStringField(TEXT("config"), GSWM7RestingPoses.ConfigPath);
+			TSharedRef<FJsonObject> Counts = MakeShared<FJsonObject>();
+			for (const TPair<FString, TArray<FM7RestingPose>>& Pair : GSWM7RestingPoses.ByClassName)
+			{
+				Counts->SetNumberField(Pair.Key, Pair.Value.Num());
+			}
+			Poses->SetObjectField(TEXT("stable_poses_per_class"), Counts);
+			Composition->SetObjectField(TEXT("resting_pose_policy"), Poses);
+		}
 		Root->SetObjectField(TEXT("composition_policy"), Composition);
 	}
 	Root->SetStringField(TEXT("mask_proxy_warmup_policy"),
@@ -2303,6 +2430,15 @@ bool ASWCaptureRig::CaptureBatch(int32 BaseSeed, int32 FrameCount, const FString
 		if (!LoadM7CompositionPattern(FPaths::ProjectDir(), M7Pattern, PatternError))
 		{
 			OutError = PatternError;
+			return false;
+		}
+		// Same rule as the backdrop below: a missing pose table fails the run rather than
+		// falling back to the uniform three orientations, because a silent fallback would
+		// produce a dataset indistinguishable from the old one except in its results.
+		FString RestingPoseError;
+		if (!LoadM7RestingPoses(FPaths::ProjectDir(), GSWM7RestingPoses, RestingPoseError))
+		{
+			OutError = RestingPoseError;
 			return false;
 		}
 		// A missing or malformed backdrop config fails the run rather than quietly
