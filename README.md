@@ -110,8 +110,8 @@ Stated here rather than left to be discovered:
 - **One scene.** A single table and one camera regime against varied backdrops, where the real
   data spans twelve rooms.
 - **Objects are placed geometrically, not dropped with physics.** Real scenes stack: 16.6% of real
-  objects have their box more than half covered by another's, against 8.9% of ours after the work
- . Physics would be the better answer and is not done here.
+  objects have their box more than half covered by another's, against 8.9% of ours. Physics would be
+  the better answer and is not done here.
 - **Training is not bitwise reproducible.** The installed CUDA ROI Align backward kernel is not
   deterministic; datasets are byte-reproducible, checkpoints are not.
 
