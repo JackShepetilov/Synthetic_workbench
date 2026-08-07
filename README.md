@@ -1,3 +1,5 @@
+**English** · [Русский](README.ru.md)
+
 # Synthetic Workbench
 
 **A detector that has never seen a real photograph, evaluated on real photographs.**
