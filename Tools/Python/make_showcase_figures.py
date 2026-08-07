@@ -178,6 +178,17 @@ def synthetic_examples(out: Path) -> None:
     strip(images, captions).save(out / "synthetic_samples.png")
 
 
+# Why each weak class fails, measured on the real calibration split rather than guessed.
+# The counts come from matching every ground-truth box against the predictions at the
+# operating threshold; the size ratios compare median rendered area to median real area.
+FAILURE_NOTES = {
+    "power drill": "91 of 225 never detected; rendered at 0.68 of real size",
+    "extra large clamp": "seen but misnamed: 63 of 150 called 'large clamp'",
+    "large clamp": "78 of 150 never detected; rendered at 0.74 of real size",
+    "scissors": "61 of 75 never detected; thin, flat, and lying on a sugar box",
+}
+
+
 def per_class_chart(run: str, out: Path) -> None:
     import matplotlib
     matplotlib.use("Agg")
@@ -188,13 +199,18 @@ def per_class_chart(run: str, out: Path) -> None:
         ((c["ap50"], short(c["class_name"]), c["support"]) for c in metrics["per_class"].values() if c["support"]),
         key=lambda r: r[0],
     )
-    figure, axis = plt.subplots(figsize=(8, 5.2), dpi=170)
+    figure, axis = plt.subplots(figsize=(12.5, 5.4), dpi=170)
     colours = ["#d94f45" if v < 0.5 else "#e8a33d" if v < 0.85 else "#3fa45c" for v, _, _ in rows]
-    axis.barh([n for _, n, _ in rows], [v for v, _, _ in rows], color=colours)
-    for index, (value, _, support) in enumerate(rows):
-        axis.text(min(value + 0.012, 0.985), index, f"{value:.3f}  (n={support})", va="center", fontsize=8)
-    axis.set_xlim(0, 1.16)
+    axis.barh([name for _, name, _ in rows], [value for value, _, _ in rows], color=colours)
+    for index, (value, name, support) in enumerate(rows):
+        axis.text(value + 0.012, index, f"{value:.3f}  (n={support})", va="center", fontsize=8)
+        note = FAILURE_NOTES.get(name)
+        if note:
+            # Own column to the right of the numbers, so nothing overlaps a bar or a value.
+            axis.text(1.22, index, note, va="center", fontsize=8, color="#8a2f28")
+    axis.set_xlim(0, 2.15)
     axis.set_xlabel("AP@0.5 on real YCB-V photographs")
+    axis.set_xticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
     axis.set_title("Trained only on synthetic renders, evaluated on real images", fontsize=11)
     axis.spines[["top", "right"]].set_visible(False)
     figure.tight_layout()

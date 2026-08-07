@@ -23,14 +23,14 @@ real calibration split. Of 2,175 real object instances, 78.8% are found and name
 
 ![Per-class average precision](Docs/images/per_class_ap.png)
 
-Ten classes are at or above 0.87 and eleven above 0.84. The remaining deficit is concentrated: **scissors, the two
-clamps and the drill account for 69% of it**, and they share a property — thin, sparse objects
-whose YCB scans carry almost no interior texture. Measured, our renders reproduce about 0.51 of
-the real interior detail and for the worst objects about 0.1, and that detail is not in the source
-scans, so no amount of rendering work recovers it.
+Ten classes are at or above 0.87. **Scissors, both clamps and the drill account for 69% of the
+remaining deficit**, and the reason is different for each — it is written beside its bar. The extra
+large clamp is found almost every time and then called "large clamp"; the other three are mostly
+not detected at all.
 
-The two clamps also differ from each other almost only in size, which makes them the hardest
-distinction in the set.
+What the four have in common is that they are thin or sparse, and their YCB scans carry little
+interior texture: our renders reproduce about half of the real interior detail, and for the worst
+objects about a tenth. That detail is not in the source scans, so rendering cannot recover it.
 
 ### Not only the good frames
 
