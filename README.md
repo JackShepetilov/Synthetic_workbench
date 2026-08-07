@@ -70,21 +70,6 @@ frame whose object falls below the visibility floor is rejected rather than labe
 
 ---
 
-## How it was measured
-
-Four things about the method, because the number on its own does not say much:
-
-- Two trainings on the same data with the same seed differ by 0.004 mAP. Anything smaller than
-  that was treated as noise, not as a result.
-- Each change was written down with its expected effect before the run, not after. Several of
-  those expectations turned out to be wrong.
-- The real benchmark was split in two. One half was used for diagnosis and tuning. The other half
-  has not been opened.
-- Merging the two clamps into one class would add 0.033 mAP. It was not done, because it hides the
-  error instead of fixing it.
-
----
-
 ## Reproducing
 
 Requires Unreal Engine 5.8, Python 3.14 and a CUDA GPU. The real evaluation set is the public
