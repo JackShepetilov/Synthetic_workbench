@@ -40,9 +40,10 @@ Green is correct, amber is a missed object, red is a wrong label.
 
 The right-hand panel is the worst frame in the set, and it fails in three distinct ways rather
 than one. The tuna can and the master chef can are found at 1.00 and 0.93. The mug is detected but
-called a foam brick — two small red-brown objects that look alike at this scale. Two sugar boxes
-are reported on the left where there is no sugar box at all, on the marker-covered whiteboard and
-the dark surface below it, which is background this detector was never trained to reject. Both
+called a foam brick — two small red-brown objects that look alike at this scale. Two sugar boxes are
+reported on the left edge, where there is no sugar box: they sit on the whiteboard covered in
+coloured marker and on the edge of a red folder below it. A flat pale surface with coloured print
+on it is what a labelled box looks like, and this detector was never shown a wall it should refuse. Both
 clamps are missed, the failure the chart above already names.
 
 Nothing in that frame is unusual for the failure modes listed here; it is the frame where all of
