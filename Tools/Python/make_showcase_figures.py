@@ -182,10 +182,15 @@ def synthetic_examples(out: Path) -> None:
 # The counts come from matching every ground-truth box against the predictions at the
 # operating threshold; the size ratios compare median rendered area to median real area.
 FAILURE_NOTES = {
-    "power drill": "91 of 225 never detected; rendered at 0.68 of real size",
-    "extra large clamp": "seen but misnamed: 63 of 150 called 'large clamp'",
-    "large clamp": "78 of 150 never detected; rendered at 0.74 of real size",
-    "scissors": "61 of 75 never detected; thin, flat, and lying on a sugar box",
+    # Measured, not guessed. The counts come from matching every ground-truth box against
+    # the predictions at the operating threshold. The width-over-height figures compare the
+    # median rendered bounding box with the median real one: the meshes are correct to six
+    # decimal places, so where our objects cover less of the frame it is the pose that
+    # differs, not the scale.
+    "power drill": "we render it flat (w/h 1.8), real ones sit square-on (1.0)",
+    "extra large clamp": "found, then called 'large clamp': the pair differs only in size",
+    "large clamp": "we render it flat (w/h 2.0), real ones stand upright (0.8)",
+    "scissors": "61 of 75 missed; in the real scenes they lie on a sugar box",
 }
 
 
@@ -199,7 +204,7 @@ def per_class_chart(run: str, out: Path) -> None:
         ((c["ap50"], short(c["class_name"]), c["support"]) for c in metrics["per_class"].values() if c["support"]),
         key=lambda r: r[0],
     )
-    figure, axis = plt.subplots(figsize=(12.5, 5.4), dpi=170)
+    figure, axis = plt.subplots(figsize=(11.0, 5.4), dpi=150)
     colours = ["#d94f45" if v < 0.5 else "#e8a33d" if v < 0.85 else "#3fa45c" for v, _, _ in rows]
     axis.barh([name for _, name, _ in rows], [value for value, _, _ in rows], color=colours)
     for index, (value, name, support) in enumerate(rows):
@@ -207,8 +212,8 @@ def per_class_chart(run: str, out: Path) -> None:
         note = FAILURE_NOTES.get(name)
         if note:
             # Own column to the right of the numbers, so nothing overlaps a bar or a value.
-            axis.text(1.22, index, note, va="center", fontsize=8, color="#8a2f28")
-    axis.set_xlim(0, 2.15)
+            axis.text(1.20, index, note, va="center", fontsize=9.5, color="#8a2f28")
+    axis.set_xlim(0, 2.05)
     axis.set_xlabel("AP@0.5 on real YCB-V photographs")
     axis.set_xticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
     axis.set_title("Trained only on synthetic renders, evaluated on real images", fontsize=11)

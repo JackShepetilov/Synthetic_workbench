@@ -28,9 +28,16 @@ remaining deficit**, and the reason is different for each — it is written besi
 large clamp is found almost every time and then called "large clamp"; the other three are mostly
 not detected at all.
 
-What the four have in common is that they are thin or sparse, and their YCB scans carry little
-interior texture: our renders reproduce about half of the real interior detail, and for the worst
-objects about a tenth. That detail is not in the source scans, so rendering cannot recover it.
+Two causes sit behind that. The first is pose, and it is fixable. The meshes are the right size —
+they match their published dimensions to six decimal places — but we lay the drill and the large
+clamp flat, because lying flat is the most stable pose and that is how the placement chooses. The
+real photographs show them standing and propped against other things, so the same object covers a
+different part of the frame. Dropping objects with physics instead of placing them is what would
+close this.
+
+The second is not fixable here. These objects are thin, and their YCB scans carry little interior
+texture — about half the real amount, and a tenth for the worst of them. That detail is absent from
+the source data, so no rendering work recovers it.
 
 ### Not only the good frames
 
