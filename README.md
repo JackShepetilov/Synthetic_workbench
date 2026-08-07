@@ -70,28 +70,18 @@ frame whose object falls below the visibility floor is rejected rather than labe
 
 ---
 
-## What the numbers went through
+## How it was measured
 
-![Progression across runs](Docs/images/progression.png)
+Four things about the method, because the number on its own does not say much:
 
-Each step is one change that was **written down with its prediction and its falsification
-condition before it was run**. Several of those predictions turned out to be wrong, and
-`Docs/EXPERIMENTS.md` records which and why — that file is the honest part of this repository.
-
-A few things that are unusual enough to point at:
-
-- **The noise floor was measured.** Two trainings on byte-identical data with the same seed
-  differ by 0.004 mAP and 0.025 per-class AP. Every comparison in this project is read against
-  that, and several earlier conclusions did not survive it (E-020).
-- **A change that improved the score was rejected.** Merging the two clamps into one class buys
-  0.033 mAP; the merged class still scores 0.670 at recall 0.433, so the gain came from averaging
-  over one bad class instead of two rather than from anything working better (D-071).
-- **The sealed real population has never been read.** The 900-frame real benchmark was split once
-  into a calibration half, which diagnosis and tuning may use, and a sealed half, which has not
-  been opened at any point.
-- **Bugs were found by disbelieving results, not by tests passing.** A material override rendered
-  one object neutral grey and cost it its entire accuracy; a centroid computed from a convex hull
-  put a can's centre of mass outside the can. Both are written up in `Docs/DECISIONS.md`.
+- Two trainings on the same data with the same seed differ by 0.004 mAP. Anything smaller than
+  that was treated as noise, not as a result.
+- Each change was written down with its expected effect before the run, not after. Several of
+  those expectations turned out to be wrong.
+- The real benchmark was split in two. One half was used for diagnosis and tuning. The other half
+  has not been opened.
+- Merging the two clamps into one class would add 0.033 mAP. It was not done, because it hides the
+  error instead of fixing it.
 
 ---
 
@@ -128,7 +118,7 @@ Stated here rather than left to be discovered:
   data spans twelve rooms.
 - **Objects are placed geometrically, not dropped with physics.** Real scenes stack: 16.6% of real
   objects have their box more than half covered by another's, against 8.9% of ours after the work
-  described in D-073. Physics is the right answer and is deferred, with reasons.
+ . Physics would be the better answer and is not done here.
 - **Training is not bitwise reproducible.** The installed CUDA ROI Align backward kernel is not
   deterministic; datasets are byte-reproducible, checkpoints are not.
 
@@ -143,9 +133,6 @@ Stated here rather than left to be discovered:
 | `Tools/Blender/normalize_ycb.py` | the versioned scan normalizer |
 | `Tools/Unreal/` | Editor lifecycle, the C++-only build path, chunked generation |
 | `Config/SyntheticWorkbench/` | every declared distribution: composition, poses, lighting, surfaces |
-| `Docs/EXPERIMENTS.md` | every experiment, declared before it ran and reported after |
-| `Docs/DECISIONS.md` | every decision and the measurement behind it, including the rejected ones |
-| `Docs/LEARNING_LOG.md` | what went wrong and what it taught |
 
 Generated products live under `Saved/SyntheticWorkbench/` and are not tracked.
 

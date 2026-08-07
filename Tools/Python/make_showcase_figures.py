@@ -202,48 +202,6 @@ def per_class_chart(run: str, out: Path) -> None:
     plt.close(figure)
 
 
-def progression_chart(out: Path) -> None:
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    runs = [
-        ("v5\nbaseline", "detector_v5"),
-        ("v8\nresting poses", "detector_v8"),
-        ("v9\nclutter", "detector_v9"),
-        ("v10\naugmentation", "detector_v10"),
-        ("v11\nstacking", "detector_v11"),
-    ]
-    series = {"mAP@0.5": [], "precision": [], "recall": []}
-    labels = []
-    for label, run in runs:
-        path = M7 / f"{run}_on_real_21class/real_metrics.json"
-        if not path.is_file():
-            continue
-        metrics = json.loads(path.read_text())
-        labels.append(label)
-        series["mAP@0.5"].append(metrics["map50"])
-        series["precision"].append(metrics["precision"])
-        series["recall"].append(metrics["recall"])
-
-    figure, axis = plt.subplots(figsize=(7.4, 4.2), dpi=170)
-    for name, values in series.items():
-        axis.plot(labels, values, marker="o", label=name)
-    axis.set_ylim(0.6, 0.88)
-    axis.set_ylabel("real calibration split")
-    axis.legend(frameon=False)
-    axis.grid(axis="y", alpha=0.25)
-    axis.spines[["top", "right"]].set_visible(False)
-    axis.set_title(
-        "Each step is one change declared before it was measured; "
-        "run-to-run noise on mAP is 0.004",
-        fontsize=10,
-    )
-    figure.tight_layout()
-    figure.savefig(out / "progression.png")
-    plt.close(figure)
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", default="detector_v11")
@@ -253,7 +211,6 @@ def main() -> int:
     real_examples(args.run, args.output)
     synthetic_examples(args.output)
     per_class_chart(args.run, args.output)
-    progression_chart(args.output)
     print(f"wrote figures to {args.output}")
     return 0
 
