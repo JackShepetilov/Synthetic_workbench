@@ -117,6 +117,39 @@ Stated here rather than left to be discovered:
 
 ---
 
+## What I would do next
+
+If this were commissioned work and the client wanted the number higher, this is the order I would
+work in. It is ordered by what the measurements say would pay off, not by what is interesting.
+
+**1. Drop the objects with physics instead of placing them.** Real scenes stack: 16.6% of real
+objects have their box more than half covered by another object, against 8.9% here. The same
+decision explains two of the four weak classes. Poses are currently chosen by stability, so flat
+objects end up lying flat, while the real drill and large clamp stand propped against other things.
+Physics closes both gaps at once. Cost: engine work, and the dataset stops being reproducible byte
+for byte.
+
+**2. Turn reflections on for the metal objects.** Our scissors measure 85 in luminance against 152
+for the real ones. Steel reflects the room, and reflections are currently disabled to keep capture
+deterministic. Enabling them for a few materials is a smaller change than it sounds.
+
+**3. Re-weight poses per class from the calibration data.** Median width over height is 2.0 for our
+large clamp against 0.8 for real ones, and 1.8 against 1.0 for the drill. One training run, no
+engine work. This is what the calibration half of the benchmark exists for.
+
+**4. Model the sensor noise as correlated rather than white.** The real photographs carry 15 to 26
+times our chroma noise. Added as white noise it cost accuracy overall but gained the power drill
+0.168, the largest single-class move measured here. Correlated noise at the same amplitude takes
+less fine texture with it. One training run.
+
+**5. More scenes.** One table and one camera regime here, twelve different rooms in the real data.
+
+**6. Add real labelled images.** If the goal is accuracy rather than a demonstration that synthetic
+data alone can do it, a few hundred labelled real frames would beat everything above. The point of
+a synthetic pipeline is to need less real data, not none.
+
+---
+
 ## Repository map
 
 | path | what is in it |
