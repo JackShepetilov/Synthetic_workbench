@@ -10,9 +10,8 @@ hand-drawn box — and then measured against real BOP YCB-V camera frames.
 
 ![Predictions on real photographs](Docs/images/real_predictions_clean.png)
 
-Green boxes are the detector's output on real images it was never trained on. Confidence is
-printed on each. These three frames are the best case: 58 of 450 real frames come out with no
-error at all. The honest spread is further down.
+Green boxes are the detector's output on real images it was never trained on, with the
+confidence printed on each. These are the best case; the honest spread is further down.
 
 ---
 
@@ -37,9 +36,17 @@ distinction in the set.
 
 ![Best, typical and worst frames](Docs/images/real_predictions.png)
 
-Green is correct, amber is a missed object, red is a wrong label. The right-hand panel is the
-single worst frame of the 450. It is included because a showcase that only shows successes is
-how this project previously misled itself — see `Docs/DECISIONS.md`, D-046.
+Green is correct, amber is a missed object, red is a wrong label.
+
+The right-hand panel is the worst frame in the set, and it fails in three distinct ways rather
+than one. The tuna can and the master chef can are found at 1.00 and 0.93. The mug is detected but
+called a foam brick — two small red-brown objects that look alike at this scale. Two sugar boxes
+are reported on the left where there is no sugar box at all, on the marker-covered whiteboard and
+the dark surface below it, which is background this detector was never trained to reject. Both
+clamps are missed, the failure the chart above already names.
+
+Nothing in that frame is unusual for the failure modes listed here; it is the frame where all of
+them happen at once.
 
 ---
 
@@ -117,12 +124,6 @@ Tests: `cd Tools\Python; py -3 -m unittest discover -s tests` — 184 of them.
 
 Stated here rather than left to be discovered:
 
-- **One architecture.** Faster R-CNN MobileNetV3-320-FPN throughout, never varied. On held-out
-  synthetic frames every class scores above 0.96, so the architecture is not what limits the real
-  result — but nothing here shows what a different one would do.
-- **The evaluation protocol is self-defined.** The class set, the split and mAP@0.5 are this
-  project's choices, justified in `Docs/DECISIONS.md` D-066, and are not the BOP challenge metric.
-  Numbers here are not directly comparable to published BOP results.
 - **One scene.** A single table and one camera regime against varied backdrops, where the real
   data spans twelve rooms.
 - **Objects are placed geometrically, not dropped with physics.** Real scenes stack: 16.6% of real
